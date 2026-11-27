@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+dist/
+.web-build/
+assets/.cache/
+__pycache__/
+*.pyc
+*.jks
+*.keystore
+.env
+.env.*

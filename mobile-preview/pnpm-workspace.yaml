@@ -1,0 +1,9 @@
+packages:
+  - .
+onlyBuiltDependencies:
+  - '@expo/ngrok'
+  - '@expo/metro'
+  - core-js
+  - esbuild
+ignoredBuiltDependencies:
+  - unrs-resolver
