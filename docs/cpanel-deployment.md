@@ -4,7 +4,7 @@
 
 ## ทำไม HTML demo ใช้หลังบ้านและไอคอนใหม่ไม่ได้
 
-root `index.html` เป็นตัวอย่าง HTML ไม่ใช่ React/Express แอปตัวเต็ม ไฟล์ PWA อยู่ใน `client/public` และต้องผ่าน frontend build เพื่อให้เป็น URL เช่น `/manifest.json` และ `/brand/marketmate-app-icon-180.png` โดย HTML ใช้ `manifest.json` ชื่อ `Marketmate` และ `display: standalone`; คง `/manifest.webmanifest` เป็น alias เนื้อหาเดียวกันสำหรับความเข้ากันได้ Backend ต้องรัน Express เพื่อใช้ `/admin`, Login, MySQL, สินค้า ออร์เดอร์และสลิป ไม่ใช่แค่คัดลอก source ทั้ง repository ลง public_html
+root `index.html` เป็นตัวอย่าง HTML ไม่ใช่ React/Express แอปตัวเต็ม ไฟล์ PWA อยู่ใน `client/public` และต้องผ่าน frontend build เพื่อให้เป็น URL เช่น `/manifest.json` และ `/brand/marketmate-app-icon-180.png` โดย HTML ใช้ `manifest.json` ชื่อ `MarketMate` และ `display: standalone`; คง `/manifest.webmanifest` เป็น alias เนื้อหาเดียวกันสำหรับความเข้ากันได้ Backend ต้องรัน Express เพื่อใช้ `/admin`, Login, MySQL, สินค้า ออร์เดอร์และสลิป ไม่ใช่แค่คัดลอก source ทั้ง repository ลง public_html
 
 `.cpanel.yml` ในชุดเตรียมนี้เปลี่ยนเป็น **no-op** แสดงข้อความเท่านั้น ไม่ build ไม่คัดลอกไฟล์ ไม่ restart และไม่ Deploy หลัง push ให้ดึงด้วย Git Version Control → Manage → Pull or Deploy → Update from Remote การกด Deploy HEAD Commit ของ commit นี้จะแสดงข้อความเท่านั้น ไม่เปลี่ยนเว็บจริงและไม่ทำให้ไอคอนใหม่ขึ้นเอง การใช้ wildcard เพื่อคัดลอกทุกไฟล์ไม่ใช่วิธีที่ปลอดภัยและเอกสาร cPanel เตือนไว้โดยตรง [1]
 
@@ -32,7 +32,7 @@ production/                         # เลือกโฟลเดอร์น
     package.json          # type: module
     index.js              # Express/tRPC backend
     public/               # React + PWA manifest/icons/service worker
-      manifest.json       # Marketmate, standalone, icons 192/512/maskable
+      manifest.json       # MarketMate, standalone, icons 192/512/maskable
       manifest.webmanifest # compatibility alias, เนื้อหาเดียวกัน
   CPANEL-SETUP.md
   PREPARATION-ONLY.txt

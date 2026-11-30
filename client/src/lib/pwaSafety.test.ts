@@ -35,8 +35,8 @@ const html = publicFile("../index.html");
 describe("MarketMate PWA safety contract", () => {
   it("declares installable standalone app metadata and required icons", () => {
     expect(manifest).toMatchObject({
-      name: "Marketmate",
-      short_name: "Marketmate",
+      name: "MarketMate",
+      short_name: "MarketMate",
       start_url: "/",
       scope: "/",
       display: "standalone",
@@ -73,6 +73,9 @@ describe("MarketMate PWA safety contract", () => {
     expect(entry).toContain('register("/service-worker.js", { scope: "/" })');
     expect(html).toContain('rel="manifest" href="/manifest.json"');
     expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"');
+    expect(html).toContain(
+      'name="apple-mobile-web-app-title" content="MarketMate"'
+    );
     expect(html).toContain('href="/brand/marketmate-app-icon-180.png"');
     expect(offline).toContain('src="/brand/marketmate-app-icon-192.png"');
   });
