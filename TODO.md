@@ -150,7 +150,9 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [x] คงจุดประสงค์เดิม Agency และขายของ พร้อมตะกร้า ออร์เดอร์ แจ้งโอน/อัปโหลดสลิป ติดตามสถานะ และสิทธิ์ Admin/Staff เดิมโดยไม่เปลี่ยนฐานข้อมูลหรือรหัสออร์เดอร์
 - [x] แสดงเป้าหมายอนาคตทั้งจองตั๋วรถบัส รถไฟ เครื่องบิน และโรงแรม เป็นหมวดบริการที่เตรียมพัฒนาอย่างชัดเจน ไม่สร้างภาพว่ารับจองหรือรับชำระได้แล้ว และมีข้อความครบลาว ไทย อังกฤษ เวียดนาม
 - [x] อัปเดต metadata เอกสาร และ HTML demo ที่อัปโหลดไปโฮสต์ได้ให้เป็นชื่อ MarketMate โดยยังเตือนข้อจำกัด Backend ของ static HTML
-- [ ] ตรวจ types/tests/build และบันทึกการแก้โค้ดขึ้น GitHub เดิมตามคำสั่ง โดยไม่เปลี่ยนชื่อ repository ไม่ตั้งค่าโดเมน/SSL และไม่สั่ง Publish
+- [x] ตรวจ types/tests/build และบันทึกการแก้โค้ดขึ้น GitHub เดิมตามคำสั่ง โดยไม่เปลี่ยนชื่อ repository ไม่ตั้งค่าโดเมน/SSL และไม่สั่ง Publish
 
 
 หลักฐาน HTML demo: สร้าง `index.html` แบบไฟล์เดียว โดยฝังโลโก้ MarketMate รูปตัวอย่าง 8 รายการและฟอนต์ 10 ไฟล์ไว้ภายใน; คำขอเขียนข้อมูลใน static demo ถูกปฏิเสธด้วย HTTP 503 และ Admin แสดงคำอธิบายว่าไม่มี Backend. ซิงก์ snapshot เดียวกันให้ Android WebView; หมวดเดินทางยังแสดงเป็นแผนในอนาคตเท่านั้น. `pnpm check`, 129 tests, production build และ `git diff --check` ผ่าน.
+
+สถานะ GitHub: commit `72f5110b5bb1106f417ef3554b9f6b08f776962a` ถูก push ไปยัง `origin/main` ของ `chaiswang/loomlink` และบันทึกเป็น checkpoint. ไม่มีการเปลี่ยนชื่อ repository, DNS/SSL หรือ Publish.
