@@ -156,3 +156,15 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 หลักฐาน HTML demo: สร้าง `index.html` แบบไฟล์เดียว โดยฝังโลโก้ MarketMate รูปตัวอย่าง 8 รายการและฟอนต์ 10 ไฟล์ไว้ภายใน; คำขอเขียนข้อมูลใน static demo ถูกปฏิเสธด้วย HTTP 503 และ Admin แสดงคำอธิบายว่าไม่มี Backend. ซิงก์ snapshot เดียวกันให้ Android WebView; หมวดเดินทางยังแสดงเป็นแผนในอนาคตเท่านั้น. `pnpm check`, 129 tests, production build และ `git diff --check` ผ่าน.
 
 สถานะ GitHub: commit `72f5110b5bb1106f417ef3554b9f6b08f776962a` ถูก push ไปยัง `origin/main` ของ `chaiswang/loomlink` และบันทึกเป็น checkpoint. ไม่มีการเปลี่ยนชื่อ repository, DNS/SSL หรือ Publish.
+
+
+## MarketMate Web App / PWA — 30 พฤศจิกายน 2026
+
+- [x] เพิ่ม Web App Manifest สำหรับ MarketMate ด้วยชื่อ/ชื่อสั้น ไอคอน 192×192, 512×512 และ maskable, สีแบรนด์, start URL และ standalone display; เพิ่ม metadata/ไอคอนสำหรับ Add to Home Screen บน iOS
+- [x] ลงทะเบียน root-scoped Service Worker เฉพาะ production build; ให้เบราว์เซอร์เพิ่ม MarketMate บนหน้าจอหลักได้โดยไม่ต้องเผยแพร่ผ่าน app store และแสดงหน้าแจ้งการเชื่อมต่อเมื่อ offline
+- [x] แคชได้เฉพาะไฟล์สาธารณะที่ versioned และ offline help; ห้าม cache API, HTML/session responses, Admin/customer account, PII, orders, payment reports, slips หรือ uploads; ระบุว่าการทำรายการและ Backend ต้องออนไลน์
+- [ ] ตรวจ types/tests/build, manifest, icons, worker/offline response ด้วย Preview HTTP แบบอ่านอย่างเดียว; push โค้ดขึ้น GitHub เดิม โดยไม่สร้าง APK, Publish, เปลี่ยน DNS/SSL หรือเขียนฐานข้อมูล
+
+ข้อจำกัด deployment: การเพิ่มไอคอนจากเบราว์เซอร์ต้องเปิดเว็บผ่าน HTTPS ที่มีใบรับรองเชื่อถือได้; source PWA ยังไม่เปลี่ยน live domain เอง. `index.html` ที่ root เป็น static demo ไม่มี Backend และไม่ใช่ PWA ของแอปเต็ม.
+
+หลักฐาน: manifest และไอคอน 3 ขนาดตอบ HTTP 200; `service-worker.js` และ offline page ตอบ 200. `pnpm check`, 132 tests, build, JSON validation, worker syntax validation และ `git diff --check` ผ่าน. Source regression tests ยืนยัน standalone manifest, prod-only registration และการแยก API/storage/navigation ออกจาก cache.

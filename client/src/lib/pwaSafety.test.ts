@@ -1,0 +1,74 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const publicFile = (path: string) =>
+  readFileSync(
+    fileURLToPath(new URL(`../../public/${path}`, import.meta.url)),
+    "utf8"
+  );
+
+const manifest = JSON.parse(publicFile("manifest.webmanifest")) as {
+  name: string;
+  short_name: string;
+  start_url: string;
+  scope: string;
+  display: string;
+  icons: Array<{ src: string; sizes: string; purpose: string }>;
+};
+const worker = publicFile("service-worker.js");
+const entry = readFileSync(
+  fileURLToPath(new URL("../main.tsx", import.meta.url)),
+  "utf8"
+);
+const html = publicFile("../index.html");
+
+describe("MarketMate PWA safety contract", () => {
+  it("declares installable standalone app metadata and required icons", () => {
+    expect(manifest).toMatchObject({
+      name: "MarketMate",
+      short_name: "MarketMate",
+      start_url: "/",
+      scope: "/",
+      display: "standalone",
+    });
+    expect(manifest.icons).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ sizes: "192x192", purpose: "any" }),
+        expect.objectContaining({ sizes: "512x512", purpose: "any" }),
+        expect.objectContaining({ sizes: "512x512", purpose: "maskable" }),
+      ])
+    );
+  });
+
+  it("registers the worker only in production and declares the app manifest", () => {
+    expect(entry).toContain("import.meta.env.PROD");
+    expect(entry).toContain('register("/service-worker.js", { scope: "/" })');
+    expect(html).toContain('rel="manifest" href="/manifest.webmanifest"');
+    expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"');
+  });
+
+  it("never caches API, auth, object-storage or dynamic navigation responses", () => {
+    for (const path of [
+      "/api/",
+      "/manus-storage/",
+      "/manus-oauth/",
+      "/__manus/",
+    ]) {
+      expect(worker).toContain(path);
+    }
+    expect(worker).toContain('request.method !== "GET"');
+    expect(worker).toContain('request.mode === "navigate"');
+    expect(worker).toContain("fetch(request).catch");
+    expect(worker).toContain('"/offline.html"');
+    expect(worker).toContain("HASHED_BUNDLE_PATTERN");
+    expect(worker).toContain("STATIC_MIME_TYPES");
+    expect(worker).not.toContain('"/assets/"');
+    expect(worker).not.toContain('"/brand/"');
+    expect(worker).toContain("Cache-Control");
+    expect(worker).toContain("private|no-store");
+    expect(worker).not.toMatch(
+      /cache\.put\(request, response\.clone\(\)\)[\s\S]*request\.mode ===/
+    );
+  });
+});

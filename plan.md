@@ -56,3 +56,12 @@ Brand essence: MarketMate เป็นคู่คิดของลูกค้
 
 ### ไฟล์ที่เกี่ยวข้อง
 `shared/i18n*.ts` ดูแลข้อความหลายภาษา; `shared/brand.ts` รวมชื่อ/asset แบรนด์; `ShopUI.tsx` รวม Brand/BrandMark; `Home.tsx` และ component หมวดบริการดูแลหน้าแรก; `index.css` และ CSS หมวดบริการดูแลภาพลักษณ์; `client/index.html`/routes metadata และ `app.config.ts` ระบุแบรนด์; เอกสารและ exporter ทำให้ root `index.html` เป็น demo แบรนด์เดียวกัน ระบบ backend schema, roles, รหัสออร์เดอร์และ storage เดิมไม่เปลี่ยนระหว่างรีแบรนด์
+
+
+## เพิ่มเติม: MarketMate Web App / PWA — 30 พฤศจิกายน 2026
+
+ผู้ใช้ยืนยันให้ทำเว็บเป็นแอปที่เพิ่มไอคอนลงหน้าจอหลักได้ โดยไม่ต้องเผยแพร่ผ่าน Play Store/App Store. ทำ PWA สำหรับแอปตัวเต็มโดยเพิ่ม Web App Manifest (ชื่อ/ไอคอน/theme/start URL/display standalone) และ metadata สำหรับ Apple Home Screen พร้อม service worker ที่ลงทะเบียนเฉพาะ production build. สร้างไอคอน 192×192, 512×512 และ maskable จากโลโก้ MarketMate ที่มีอยู่ ไม่เพิ่ม dependency ใหม่.
+
+Service worker cache เฉพาะ shell asset และหน้าอธิบายขณะ offline; ห้าม cache `/api/`, `/manus-storage/`, `/admin`, HTML ที่อาจมี session, account/PII, order/payment/slip data หรือ mutation responses. แอปยังต้องออนไลน์เพื่อสั่งซื้อ ดู Admin และแจ้ง/ตรวจสลิป; offline page อธิบายว่าต้องเชื่อมต่ออินเทอร์เน็ต. Manifest path ของแอปประกาศชัดใน HTML เพื่อชนะ manifest link อัตโนมัติของแพลตฟอร์ม; ไม่เปลี่ยน PWA config live ระหว่างที่ยังไม่ publish.
+
+การติดตั้งจากเบราว์เซอร์ต้องใช้ origin HTTPS ที่ใบรับรองเชื่อถือได้. รอบนี้แก้เฉพาะ source ใน GitHub เดิมและตรวจ Preview โดยไม่ publish, เปลี่ยน DNS/SSL, สร้าง APK, เขียนฐานข้อมูลหรือเก็บไฟล์ส่วนตัวออฟไลน์. Root `index.html` ยังคงเป็น static sample demo ที่ไม่มี Backend; PWA แอปจริงต้องใช้ full-stack build/deployment.
