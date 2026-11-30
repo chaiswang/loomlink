@@ -226,3 +226,10 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [ ] Deploy ไป cPanel ที่ดูแล marketmate.la ตามคำขอใหม่ แล้วตรวจ manifest และไอคอนผ่าน HTTPS; ขั้นตอนนี้ยังไม่สำเร็จเพราะรอลิงก์เข้าระบบ cPanel ไม่ถือว่าการ push คือ deploy และไม่ใช้ Manus Publish แทนการ deploy โดเมนนี้
 
 ผลตรวจเว็บจริงก่อนแก้: เวลา 21:45 วันที่ 30 พฤศจิกายน 2026 `https://marketmate.la/manifest.json`, `/manifest.webmanifest` และไอคอน `/brand/marketmate-app-icon-192.png`, `/brand/marketmate-app-icon-512.png`, `/brand/marketmate-app-icon-maskable-512.png` ตอบ HTTP 404 ทั้งหมด. เป็นหลักฐานว่า URL เหล่านี้ยังไม่เสิร์ฟไฟล์จาก production build ไม่ได้สรุปว่าเป็นปัญหา cache อย่างเดียว. ไม่แก้ DNS/SSL/database/login/roles และไม่ migration/seed. รอบนี้ manifest และ production build ตั้งชื่อ `MarketMate` แล้ว และไอคอน 192/512/maskable ยืนยันว่า path ใต้ `/brand/` มีอยู่จริงใน source/build. TypeScript, 159 tests และ `pnpm build:cpanel` ผ่าน. ยังไม่ Deploy เพราะยังไม่มี URL หรือ session เข้าถึง cPanel ที่ดูแลโดเมนนี้; รอลิงก์ที่ถามผู้ใช้ไว้.
+
+
+## Checklist ทดสอบ PWA บนมือถือ — 30 พฤศจิกายน 2026
+
+- [x] จัดทำ checklist หลัง cPanel Deploy ครอบคลุมตรวจ URL/HTTP/MIME ของหน้า, manifest, iOS touch icon, service worker และไอคอนใน `/brand/`; วิธีติดตั้งและตรวจผลบน iPhone/Safari กับ Android/Chrome; ทดสอบ offline อย่างปลอดภัยและไม่สร้างธุรกรรมจริง
+
+ไฟล์: `docs/pwa-mobile-test-checklist.md`. อ้างอิง Apple Support, Google Chrome Help, Chrome Developers และ web.dev. แสดงผลตรวจล่าสุดของ marketmate.la ก่อน deploy ว่าหน้าเป็น HTML demo และ manifest/service worker/icon ยังตอบ 404 เพื่อให้ผู้ใช้หยุดที่ server checks จนกว่า cPanel จะเสิร์ฟ build ใหม่ได้.
