@@ -49,9 +49,20 @@ const transientReadErrorCodes = new Set([
 ]);
 
 function isTransientConnectionError(error: unknown) {
-  if (!error || typeof error !== "object") return false;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === "string" && transientReadErrorCodes.has(code);
+  // Drizzle wraps mysql2 errors in DrizzleQueryError.cause. Check the
+  // underlying driver code, with bounded traversal for cycles/deep wrappers.
+  let current = error;
+  const seen = new Set<object>();
+  for (let depth = 0; depth < 6; depth++) {
+    if (!current || typeof current !== "object" || seen.has(current))
+      return false;
+    seen.add(current);
+    const { code, cause } = current as { code?: unknown; cause?: unknown };
+    if (typeof code === "string" && transientReadErrorCodes.has(code))
+      return true;
+    current = cause;
+  }
+  return false;
 }
 
 /** Retry a read once when a pooled connection was lost while idle. */
