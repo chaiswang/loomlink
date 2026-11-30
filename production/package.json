@@ -1,0 +1,27 @@
+{
+  "name": "marketmate-cpanel-runtime",
+  "version": "1.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node app.js",
+    "check:env": "node check-env.cjs"
+  },
+  "dependencies": {
+    "@trpc/server": "11.25.2",
+    "axios": "1.21.0",
+    "cookie": "1.0.2",
+    "dotenv": "17.2.3",
+    "drizzle-orm": "0.45.4",
+    "express": "4.22.3",
+    "jose": "6.1.0",
+    "mysql2": "3.24.6",
+    "sharp": "0.34.5",
+    "superjson": "1.13.3",
+    "zod": "4.6.7"
+  }
+}

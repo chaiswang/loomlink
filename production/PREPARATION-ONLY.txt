@@ -1,0 +1,1 @@
+Prepared locally. NOT deployed. Requires hosting capability checks, supported OAuth/storage credentials, data migration planning, and explicit owner authorization before activation. No .env or node_modules are included.

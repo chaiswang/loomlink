@@ -5,13 +5,13 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const output = path.join(root, "build", "cpanel-production");
+const output = path.join(root, "production");
 const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
-const run = (command, args) =>
-  execFileSync(command, args, { cwd: root, stdio: "inherit" });
+const run = (command, args, cwd = root) =>
+  execFileSync(command, args, { cwd, stdio: "inherit" });
 
 console.log(
-  "Preparing local cPanel artifact only; no push, upload, deploy, restart, or database operation."
+  "Preparing the tracked-ready production/ app root only; no upload, deploy, restart, or database operation."
 );
 run("pnpm", ["exec", "vite", "build"]);
 await rm(output, { recursive: true, force: true });
@@ -60,22 +60,64 @@ await writeFile(
   path.join(output, "dist", "package.json"),
   '{"type":"module"}\n'
 );
-// Keep dependency declarations identical so the source pnpm lockfile stays valid.
-// Development tools are declared but NOT installed by --prod --frozen-lockfile.
+// Passenger runs the CommonJS bootstrap; Express/backend bundle is a nested ESM package.
+// Keep only packages that remain external in the server bundle. cPanel Application
+// Manager uses npm, so generate an npm lockfile for reproducible host installation.
+const runtimeDependencyNames = [
+  "@trpc/server",
+  "axios",
+  "cookie",
+  "dotenv",
+  "drizzle-orm",
+  "express",
+  "jose",
+  "mysql2",
+  "sharp",
+  "superjson",
+  "zod",
+];
+const runtimeDependencies = Object.fromEntries(
+  runtimeDependencyNames.map(name => {
+    const listed = JSON.parse(
+      execFileSync("pnpm", ["list", name, "--depth", "-1", "--json"], {
+        cwd: root,
+        encoding: "utf8",
+      })
+    )[0];
+    const descriptor =
+      listed?.dependencies?.[name] ?? listed?.devDependencies?.[name];
+    if (!descriptor?.version)
+      throw new Error(`Unable to determine locked runtime version for ${name}`);
+    return [name, descriptor.version];
+  })
+);
 const runtimePackage = {
-  ...pkg,
+  name: "marketmate-cpanel-runtime",
+  version: pkg.version,
+  license: pkg.license,
   private: true,
   type: "commonjs",
+  packageManager: undefined,
   engines: { node: ">=22.12.0" },
   scripts: { start: "node app.js", "check:env": "node check-env.cjs" },
+  dependencies: runtimeDependencies,
 };
 await writeFile(
   path.join(output, "package.json"),
   JSON.stringify(runtimePackage, null, 2) + "\n"
 );
-for (const name of ["pnpm-lock.yaml", "pnpm-workspace.yaml", "patches"]) {
-  await cp(path.join(root, name), path.join(output, name), { recursive: true });
-}
+run(
+  "npm",
+  [
+    "install",
+    "--package-lock-only",
+    "--ignore-scripts",
+    "--omit=dev",
+    "--no-audit",
+    "--no-fund",
+  ],
+  output
+);
 for (const name of ["app.js", "check-env.cjs", "environment.example"]) {
   await cp(path.join(root, "deploy", "cpanel", name), path.join(output, name));
 }
@@ -92,7 +134,7 @@ await writeFile(
   path.join(output, "PREPARATION-ONLY.txt"),
   "Prepared locally. NOT deployed. Requires hosting capability checks, supported OAuth/storage credentials, data migration planning, and explicit owner authorization before activation. No .env or node_modules are included.\n"
 );
-console.log(`cPanel package prepared: ${output}`);
+console.log(`cPanel Application Manager root prepared: ${output}`);
 console.log(
-  "Install target-OS dependencies later with pnpm@10.18.0 install --prod --frozen-lockfile. No migration, seed, role grant or deployment is included."
+  "Point Application Manager at this folder, select Node.js 22.12+, startup app.js, then enable npm dependencies on the target host. No migration, seed, role grant or deployment is included."
 );

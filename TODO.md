@@ -152,11 +152,9 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [x] อัปเดต metadata เอกสาร และ HTML demo ที่อัปโหลดไปโฮสต์ได้ให้เป็นชื่อ MarketMate โดยยังเตือนข้อจำกัด Backend ของ static HTML
 - [x] ตรวจ types/tests/build และบันทึกการแก้โค้ดขึ้น GitHub เดิมตามคำสั่ง โดยไม่เปลี่ยนชื่อ repository ไม่ตั้งค่าโดเมน/SSL และไม่สั่ง Publish
 
-
 หลักฐาน HTML demo: สร้าง `index.html` แบบไฟล์เดียว โดยฝังโลโก้ MarketMate รูปตัวอย่าง 8 รายการและฟอนต์ 10 ไฟล์ไว้ภายใน; คำขอเขียนข้อมูลใน static demo ถูกปฏิเสธด้วย HTTP 503 และ Admin แสดงคำอธิบายว่าไม่มี Backend. ซิงก์ snapshot เดียวกันให้ Android WebView; หมวดเดินทางยังแสดงเป็นแผนในอนาคตเท่านั้น. `pnpm check`, 129 tests, production build และ `git diff --check` ผ่าน.
 
 สถานะ GitHub: commit `72f5110b5bb1106f417ef3554b9f6b08f776962a` ถูก push ไปยัง `origin/main` ของ `chaiswang/loomlink` และบันทึกเป็น checkpoint. ไม่มีการเปลี่ยนชื่อ repository, DNS/SSL หรือ Publish.
-
 
 ## MarketMate Web App / PWA — 30 พฤศจิกายน 2026
 
@@ -170,7 +168,6 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 หลักฐาน: manifest และไอคอน 3 ขนาดตอบ HTTP 200; `service-worker.js` และ offline page ตอบ 200. `pnpm check`, 132 tests, build, JSON validation, worker syntax validation และ `git diff --check` ผ่าน. Source regression tests ยืนยัน standalone manifest, prod-only registration และการแยก API/storage/navigation ออกจาก cache.
 
 สถานะส่งมอบ PWA: commit `cca905ac1f1b7d0b0c0fccffce9051923147cb63` ถูก push ไปยัง `origin/main` และบันทึกเป็น checkpoint. ไม่ได้ publish เว็บไซต์ เปลี่ยน DNS/SSL หรือสร้าง APK.
-
 
 ### ปรับภาพไอคอนเต็มแบรนด์ — 30 พฤศจิกายน 2026
 
@@ -196,7 +193,7 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [x] เตรียมแพ็กเกจ build สำหรับ PWA แอปตัวเต็มพร้อม Express/tRPC Backend; แยก production static serving จาก dev-only Vite imports พร้อม startup สำหรับ Passenger, lockfile และ dependency policy โดยไม่บรรจุ source tree, credentials หรือ node_modules และไม่คัดลอก root HTML demo ไปเป็นแอปจริง
 - [x] ปิด `.cpanel.yml` ที่คัดลอก repository root เข้า public_html ให้เป็น preparation-only no-op และเตรียมคู่มือตั้งค่า private app root, public assets, Node.js, MySQL, Manus OAuth/Storage และการเก็บ encryption key/ข้อมูลเดิมโดยไม่อ้างว่าการย้ายพร้อมใช้งานก่อนยืนยัน hosting
 - [x] เตรียม opt-in resolver เฉพาะ public storage บน external host บล็อก private/ และ key ผิดรูปแบบ และตัวตรวจ environment ที่ไม่พิมพ์ secret/ไม่เชื่อมเครือข่าย; ยืนยันด้วย mocks และ local artifact smoke checks โดยไม่เขียน DB/storage หรือเปลี่ยน auth/roles
-- [x] เก็บชุดแก้ไขเฉพาะ workspace/แพ็กเกจในรอบนี้ ไม่ push main เพราะยังไม่ยืนยัน GitHub→cPanel auto-deploy, ไม่ Publish/Deploy, ไม่เปลี่ยน DNS/SSL/document root, ไม่ migration/seed/เขียนฐานข้อมูล และรออนุญาตก่อนเปลี่ยนเว็บจริง
+- [x] ไม่ Publish/Deploy, ไม่เปลี่ยน DNS/SSL/document root, ไม่ migration/seed/เขียนฐานข้อมูล และรออนุญาตก่อนเปลี่ยนเว็บจริง
 - [ ] ยืนยันว่าแพ็กเกจ cPanel มี Node.js/Application Manager/Passenger, เวอร์ชัน Node ที่เหมาะสม, เส้นทาง app/document root จริง และไม่มี auto-deploy ที่ขัดกับข้อจำกัด ก่อนเริ่มการติดตั้งจริงเมื่อได้รับอนุญาต
 
 หลักฐานชุดเตรียม: `pnpm check`, 22 test files / 157 tests แบบ mock-only, `pnpm build`, `pnpm build:cpanel` และ `git diff --check` ผ่าน. แพ็กเกจแยกใน `/tmp` ติดตั้ง `pnpm 10.18.0 install --prod --frozen-lockfile` สำเร็จ; `pnpm ignored-builds` แสดง None, runtime โหลด sharp ได้ และไม่มี Vite ติดตั้งใน production dependencies. Startup ปฏิเสธ env ไม่ครบ; เมื่อใช้ค่าทดสอบปลอมและฐานข้อมูล localhost ที่เชื่อมไม่ได้ เปิด `/`, `/admin`, manifest, worker, offline, routes JSON และ PNG icons ได้ 200/MIME ถูกต้อง, runtime public config ไม่แสดง secret, protected product API ได้ 401, private storage/missing API/assets/.env/package.json ได้ 404. Health ได้ 503 ตามคาดเมื่อใช้ DB ปลอม ไม่ได้เชื่อม/เขียนฐานข้อมูลร่วมจริง. ปิด test process แล้ว ไม่มี service เพิ่มค้างอยู่. ทั้งหมดเป็น local startup ไม่ใช่การทดสอบ Passenger/บัญชีจริง/OAuth redirect/Storage round-trip หรือ Deploy บน cPanel.
@@ -206,3 +203,10 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 ## Push ที่ผู้ใช้อนุญาตเพิ่มเติม — 30 พฤศจิกายน 2026 เวลา 20:42
 
 - [x] ส่งชุดเตรียม cPanel ล่าสุดที่ตรวจแล้วไป `origin/main` ตามคำสั่งใหม่ของผู้ใช้ โดยไม่ Publish/Deploy เว็บไซต์ ไม่เขียน DB หรือเปลี่ยน DNS/SSL. ให้คำแนะนำสั้น ๆ ว่า cPanel ใช้ Git Version Control → Manage → Pull or Deploy → Update from Remote; `.cpanel.yml` ของ commit ใหม่นี้เป็น no-op การดึงหรือ Deploy HEAD ไม่เปิดแอปจริง/เปลี่ยนไอคอนให้เอง ยังต้องตั้ง Node/Passenger และบริการที่เกี่ยวข้องก่อน. TypeScript และ 157 tests ผ่านซ้ำก่อน commit; ผล push ยืนยันจาก Git transport/checkpoint receipt ไม่ใช่จากเครื่องหมายในเอกสารนี้
+
+## Application Manager package structure update — 30 November 2026
+
+- [x] `pnpm build:cpanel` writes a commit-ready `production/` directory at the GitHub repository root. Application Manager's Application Root must point to `.../production`, where `app.js`, `package.json`, and `package-lock.json` are siblings; the built ESM backend and PWA assets are under `dist/`. No source, `.env`, or `node_modules` are in the app root.
+- [x] Use Node.js 22.12+ (satisfies user's “20 or above” guidance and this build's stated engine), startup `app.js`, Production environment, private app root outside public_html, and Enable Dependencies/npm lockfile on host. Do not imply pull alone activates Passenger or updates the live domain.
+- [x] Rebuild and test the `production/` artifact; `npm ci --omit=dev` succeeded in an isolated copy, sharp loaded, missing env rejected, and app served PWA/home/admin/icons with correct responses using fake values only. No real database/storage was contacted.
+- [ ] Commit/push this additional structure after final diff and secret review, without deploying or changing the live cPanel domain/database.

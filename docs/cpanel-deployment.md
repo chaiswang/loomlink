@@ -18,17 +18,15 @@ root `index.html` เป็นตัวอย่าง HTML ไม่ใช่ R
 
 ## โครงสร้างแพ็กเกจและตำแหน่งที่ควรใช้
 
-รันจาก source workspace ด้วย `pnpm build:cpanel` จะได้ `build/cpanel-production/` เป็นไฟล์เตรียมติดตั้ง ไม่ได้ส่งไฟล์ไป hosting คำสั่งนี้ build frontend และ backend แบบ production ตัด Vite/build plugins ออกจาก runtime และคัดลอกเฉพาะ allowlist ไม่มี `.git`, `.env`, source tree, node_modules หรือ root HTML demo
+รันจาก source workspace ด้วย `pnpm build:cpanel` จะได้โฟลเดอร์ `production/` ที่มี `app.js` และ `package.json` อยู่ที่รากของ Application Root พร้อมไฟล์ build สำหรับ cPanel คำสั่งนี้ build frontend/backend, ตัด Vite/build plugins ออกจาก runtime และรวมเฉพาะ allowlist ไม่มี `.git`, `.env`, source tree, `node_modules` หรือ root HTML demo โฟลเดอร์นี้ถูกเตรียมให้ commit/push ขึ้น GitHub แล้ว cPanel จึงดึง source และ production build พร้อมกันได้
 
 ```text
-cpanel-production/
+production/                         # เลือกโฟลเดอร์นี้เป็น Application Root
   app.js                  # CommonJS Passenger bootstrap → import ESM backend
   check-env.cjs           # ตรวจชื่อ/รูปแบบ env; ไม่ติดต่อ network/DB
   environment.example     # ช่องว่าง ไม่มี credential จริง
-  package.json
-  pnpm-lock.yaml
-  pnpm-workspace.yaml
-  patches/
+  package.json            # อยู่ระดับเดียวกับ app.js
+  package-lock.json       # npm lock สำหรับ Application Manager
   public/                 # public root ว่างสำหรับ Passenger integration ที่รองรับ
   dist/
     package.json          # type: module
@@ -38,11 +36,11 @@ cpanel-production/
   PREPARATION-ONLY.txt
 ```
 
-วางทั้งแพ็กเกจใน private application root **นอกทุก document root ที่เว็บสาธารณะเข้าถึงได้** ตัวอย่างเชิงแนวทางคือ `$HOME/apps/marketmate` ไม่ใช่ `$HOME/public_html/marketmate.la` ให้ host กำหนด Passenger public/document root เป็น `public/` ว่างและส่ง requests เข้า Express ที่ให้บริการไฟล์จาก `dist/public` หรือใช้ document root สำหรับ static ที่ host ยืนยันและต้องส่ง `/api/*` และ `/manus-storage/*` เข้า Express เสมอ ห้ามตั้ง document root เป็น app root
+ใน cPanel Application Manager ให้เลือก Application Root เป็น path ไปยัง `production/` ภายใน clone ของ repository เช่น `repositories/loomlink/production` (ชื่อ path จริงขึ้นกับที่คุณสร้าง repo) ซึ่งต้องอยู่นอก `public_html`/document root สาธารณะ จากนั้นเลือก domain `marketmate.la`, Base Application URL `/`, Environment `Production`, Node.js **22.12 หรือสูงกว่า** และ Startup File `app.js` ช่อง Application Root เป็น directory ที่มี `app.js` กับ `package.json` อยู่ระดับเดียวกัน ห้ามเลือก repository root แทน `production/` และห้ามวาง `production/` ไว้ใต้ document root
 
-ใช้ domain `marketmate.la`, base URL `/`, environment Production และ startup `app.js` **หลังได้รับอนุญาต** เท่านั้น ชื่อ `app.js` เป็น default ที่ cPanel/Passenger ใช้ หากโฮสต์ต้องตั้ง startup อื่นให้ยืนยันวิธีจาก host ก่อน [2] CommonJS wrapper มีไว้โหลด backend ESM โดยไม่ให้ Passenger `require` backend ESM โดยตรง แต่ยังต้องทดสอบกับ Passenger รุ่นจริงของโฮสต์
+ใช้ domain `marketmate.la`, Base URL `/`, Environment Production, Node 22.12+ และ startup `app.js` **เมื่อตั้งค่าจริง** เท่านั้น Node 22 เป็นเวอร์ชันที่แนะนำในกลุ่ม “Node 20 ขึ้นไป” เพราะ package build กำหนดขั้นต่ำ 22.12 CommonJS wrapper มีไว้โหลด backend ESM โดยไม่ให้ Passenger `require` backend ESM โดยตรง แต่ยังต้องทดสอบกับ Passenger รุ่นจริงของโฮสต์ [2] [3]
 
-แพ็กเกจไม่บรรจุ node_modules ให้ติดตั้งบน target OS ด้วย `pnpm@10.18.0 install --prod --frozen-lockfile` โดยใช้ pnpm รุ่นที่ pin ไว้และ policy ของ `pnpm-workspace.yaml` ไม่ใช้ `npm install` แทนเพราะไม่มี npm lockfile ที่ตรวจแล้ว devDependencies ยังประกาศใน manifest เพื่อให้ source lockfile ใช้ได้ แต่ `--prod` ไม่ติดตั้ง dev tooling ไม่ต้อง build บน cPanel หากใช้แพ็กเกจที่ build แล้ว
+แพ็กเกจไม่บรรจุ `node_modules` และมีเฉพาะ runtime dependencies ที่ backend ใช้จริง พร้อม `package-lock.json` สำหรับ npm ตามรูปแบบ Application Manager ใช้ปุ่ม **Enable Dependencies** หลัง register แอป หรือให้ผู้ให้บริการติดตั้ง dependencies จาก Application Root ตาม lockfile (เช่น `npm ci --omit=dev`) ต้องติดตั้งบน OS จริงเพื่อให้ `sharp` เลือก native binary ที่ตรงกับเซิร์ฟเวอร์ ไม่ต้อง build frontend ซ้ำบน cPanel หากใช้โฟลเดอร์ `production/` ที่ build แล้ว
 
 Passenger ควบคุม socket เอง ตัวเลข `PORT` ของแอปไม่ใช่พอร์ตที่ต้องเปิดให้ลูกค้าเข้าและไม่ควรแก้ firewall เพื่อเหตุนี้ ปกติปล่อย `PORT` ว่าง แอปใช้ค่าเริ่มต้น 3000 ภายใน และ `http.Server.listen()` เพียงตัวเดียวเข้ากับ reverse port binding ของ Passenger [4]
 
