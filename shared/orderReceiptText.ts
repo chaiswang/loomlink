@@ -6,6 +6,11 @@ export const orderReceiptText = {
     shareReceiptHint:
       "Share privately or copy the summary. It contains your private order number, but not your contact details or address.",
     paymentReceiptTitle: "Transfer report received",
+    paymentRejectedTitle: "Slip not approved",
+    paymentRejectedNote:
+      "The store did not approve this transfer report. Please upload a new, clear and valid slip for the same order. Your order has not been cancelled.",
+    uploadNewSlip: "Upload a new slip",
+    trackOrder: "Track order",
     autoFilledInfo: "Order details filled automatically",
     deliveryDetailsSaved:
       "Your delivery details are already saved with this order. You do not need to enter them again.",
@@ -32,6 +37,11 @@ export const orderReceiptText = {
     shareReceiptHint:
       "แชร์เป็นการส่วนตัวหรือคัดลอกสรุป ข้อมูลมีเลขออร์เดอร์ส่วนตัว แต่ไม่มีเบอร์โทรหรือที่อยู่ของคุณ",
     paymentReceiptTitle: "ได้รับแจ้งโอนแล้ว",
+    paymentRejectedTitle: "สลิปไม่ผ่านการตรวจสอบ",
+    paymentRejectedNote:
+      "ร้านไม่อนุมัติรายงานโอนนี้ กรุณาอัปโหลดสลิปที่ถูกต้องและชัดเจนใหม่สำหรับออร์เดอร์เดิม ออร์เดอร์ของคุณยังไม่ได้ถูกยกเลิก",
+    uploadNewSlip: "อัปโหลดสลิปใหม่",
+    trackOrder: "ติดตามออร์เดอร์",
     autoFilledInfo: "เติมข้อมูลออร์เดอร์ให้อัตโนมัติแล้ว",
     deliveryDetailsSaved:
       "ข้อมูลจัดส่งบันทึกกับออร์เดอร์นี้แล้ว ไม่ต้องกรอกชื่อหรือที่อยู่ซ้ำ",
@@ -58,6 +68,11 @@ export const orderReceiptText = {
     shareReceiptHint:
       "ແບ່ງປັນແບບສ່ວນຕົວ ຫຼື ສຳເນົາສະຫຼຸບ. ມີເລກອໍເດີສ່ວນຕົວ ແຕ່ບໍ່ມີເບີໂທ ຫຼື ທີ່ຢູ່",
     paymentReceiptTitle: "ໄດ້ຮັບແຈ້ງໂອນແລ້ວ",
+    paymentRejectedTitle: "ສະລິບບໍ່ຜ່ານການກວດ",
+    paymentRejectedNote:
+      "ຮ້ານບໍ່ອະນຸມັດລາຍງານໂອນນີ້. ກະລຸນາອັບໂຫຼດສະລິບທີ່ຖືກຕ້ອງແລະຊັດເຈນໃໝ່ສຳລັບອໍເດີເດີມ. ອໍເດີຂອງທ່ານຍັງບໍ່ຖືກຍົກເລີກ.",
+    uploadNewSlip: "ອັບໂຫຼດສະລິບໃໝ່",
+    trackOrder: "ຕິດຕາມອໍເດີ",
     autoFilledInfo: "ຕື່ມຂໍ້ມູນອໍເດີໃຫ້ອັດຕະໂນມັດແລ້ວ",
     deliveryDetailsSaved:
       "ຂໍ້ມູນຈັດສົ່ງບັນທຶກກັບອໍເດີນີ້ແລ້ວ ບໍ່ຕ້ອງປ້ອນຊື່ ຫຼື ທີ່ຢູ່ຊ້ຳ",
@@ -84,6 +99,11 @@ export const orderReceiptText = {
     shareReceiptHint:
       "Chia sẻ riêng tư hoặc sao chép tóm tắt. Có mã đơn hàng riêng tư, nhưng không có số điện thoại hay địa chỉ của bạn.",
     paymentReceiptTitle: "Đã nhận báo chuyển khoản",
+    paymentRejectedTitle: "Biên lai chưa được chấp nhận",
+    paymentRejectedNote:
+      "Cửa hàng không chấp nhận báo cáo chuyển khoản này. Hãy tải lên biên lai đúng và rõ nét cho cùng đơn hàng. Đơn hàng của bạn chưa bị hủy.",
+    uploadNewSlip: "Tải lên biên lai mới",
+    trackOrder: "Theo dõi đơn hàng",
     autoFilledInfo: "Đã tự điền thông tin đơn hàng",
     deliveryDetailsSaved:
       "Thông tin giao hàng đã được lưu với đơn này. Bạn không cần nhập lại tên hoặc địa chỉ.",

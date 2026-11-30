@@ -492,6 +492,9 @@ export default function AdminOrders({ language, role }: Props) {
                 </section>
                 <section className="oa-section">
                   <h3>{t(language, "transferReport")}</h3>
+                  <p className="oa-inline-note">
+                    {t(language, "reviewSlipHint")}
+                  </p>
                   {order.paymentReport ? (
                     <dl className="oa-info-grid oa-report-grid">
                       <div>

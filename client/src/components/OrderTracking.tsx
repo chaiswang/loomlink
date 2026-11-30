@@ -28,6 +28,7 @@ import {
   loadCustomerOrderContext,
   loadLastOrderReference,
   maxPaymentSlipBytes,
+  paymentReviewRefreshInterval,
   OrderApiError,
   PaymentSlipFileError,
   reportOrderPayment,
@@ -146,6 +147,9 @@ export default function OrderTracking({
     queryKey,
     enabled: !!lookup,
     retry: false,
+    refetchInterval: reviewQuery =>
+      paymentReviewRefreshInterval(reviewQuery.state.data?.paymentState),
+    refetchIntervalInBackground: false,
     queryFn: async () => {
       if (!lookup) throw new Error("Missing order reference");
       return (await getPublicOrder(lookup)).order;
@@ -153,6 +157,7 @@ export default function OrderTracking({
   });
 
   function clearReportFields() {
+    reportDefaultsForRef.current = null;
     setAmountLak("");
     setTransferredAt("");
     setTransferReference("");
@@ -257,6 +262,18 @@ export default function OrderTracking({
     !!order &&
     (order.paymentState === "unpaid" || order.paymentState === "rejected") &&
     !reportNeedsReconciliation;
+
+  useEffect(() => {
+    if (!reportOpen || !canReport || receiptOpen || !order) return;
+    const frame = window.requestAnimationFrame(() => {
+      slipInputRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      slipInputRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [reportOpen, canReport, receiptOpen, order?.reference]);
 
   function lookupOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -429,7 +446,7 @@ export default function OrderTracking({
               )}
             </div>
           )}
-          {order && !query.isFetching && (
+          {order && (
             <div className="order-tracking-result">
               <div className="order-private-reference">
                 <div>
@@ -453,7 +470,8 @@ export default function OrderTracking({
                     onClick={() => {
                       setReceiptPurpose(
                         order.paymentState === "reported" ||
-                          order.paymentState === "verified"
+                          order.paymentState === "verified" ||
+                          order.paymentState === "rejected"
                           ? "payment"
                           : "order"
                       );
@@ -497,16 +515,23 @@ export default function OrderTracking({
                   {orderText(language, "paymentVerifiedNote")}
                 </p>
               )}
-              {reportSuccess && (
-                <p className="order-status-notice">
-                  {orderText(
-                    language,
-                    order.paymentState === "verified"
-                      ? "paymentVerifiedNote"
-                      : "reportSent"
-                  )}
+              {order.paymentState === "rejected" && (
+                <p className="order-error" role="alert">
+                  {orderText(language, "paymentRejectedNote")}
                 </p>
               )}
+              {reportSuccess &&
+                (order.paymentState === "reported" ||
+                  order.paymentState === "verified") && (
+                  <p className="order-status-notice">
+                    {orderText(
+                      language,
+                      order.paymentState === "verified"
+                        ? "paymentVerifiedNote"
+                        : "reportSent"
+                    )}
+                  </p>
+                )}
               <section
                 className="order-summary-block"
                 aria-label={orderText(language, "orderSummary")}
@@ -620,7 +645,12 @@ export default function OrderTracking({
                     disabled={!canReport || reporting}
                     onClick={() => setReportOpen(value => !value)}
                   >
-                    {orderText(language, "reportTransfer")}
+                    {orderText(
+                      language,
+                      order.paymentState === "rejected"
+                        ? "uploadNewSlip"
+                        : "reportTransfer"
+                    )}
                   </button>
                 </div>
                 {!canReport && !reportNeedsReconciliation && (
@@ -885,6 +915,15 @@ export default function OrderTracking({
           order={order}
           purpose={receiptPurpose}
           onClose={() => setReceiptOpen(false)}
+          onTrack={() => setReceiptOpen(false)}
+          onReportTransfer={
+            canReport && !reporting
+              ? () => {
+                  setReceiptOpen(false);
+                  setReportOpen(true);
+                }
+              : undefined
+          }
         />
       )}
     </section>

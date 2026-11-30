@@ -55,6 +55,8 @@ const en = {
   transferReference: "Bank reference",
   transferNote: "Customer transfer note",
   reportedAt: "Reported at",
+  reviewSlipHint:
+    "Check the slip and actual bank funds yourself. If the slip is fake, unclear or unacceptable, reject the report and request a new image. This does not cancel the order.",
   noTransfer: "No transfer has been reported.",
   verify: "Verify transfer",
   reject: "Reject transfer",
@@ -188,6 +190,8 @@ const th: Record<OrderAdminKey, string> = {
   transferReference: "เลขอ้างอิงธนาคาร",
   transferNote: "หมายเหตุการโอนจากลูกค้า",
   reportedAt: "แจ้งเมื่อ",
+  reviewSlipHint:
+    "ตรวจรูปสลิปและเงินเข้าบัญชีจริงด้วยตนเอง หากสลิปปลอม ภาพไม่ชัด หรือไม่ผ่านมาตรฐาน ให้ปฏิเสธรายงานเพื่อให้ลูกค้าอัปโหลดรูปใหม่ ไม่ใช่การยกเลิกออร์เดอร์",
   noTransfer: "ยังไม่มีรายงานการโอน",
   verify: "ยืนยันการโอน",
   reject: "ปฏิเสธรายงานโอน",
@@ -315,6 +319,8 @@ const lo: Record<OrderAdminKey, string> = {
   transferReference: "ເລກອ້າງອີງທະນາຄານ",
   transferNote: "ໝາຍເຫດການໂອນຈາກລູກຄ້າ",
   reportedAt: "ແຈ້ງເມື່ອ",
+  reviewSlipHint:
+    "ກວດຮູບສະລິບແລະເງິນເຂົ້າບັນຊີຈິງດ້ວຍຕົນເອງ. ຖ້າສະລິບປອມ ບໍ່ຊັດ ຫຼືບໍ່ຜ່ານມາດຕະຖານ ໃຫ້ປະຕິເສດລາຍງານເພື່ອໃຫ້ລູກຄ້າອັບໂຫຼດຮູບໃໝ່. ນີ້ບໍ່ແມ່ນການຍົກເລີກອໍເດີ.",
   noTransfer: "ຍັງບໍ່ມີລາຍງານການໂອນ",
   verify: "ຢືນຢັນການໂອນ",
   reject: "ປະຕິເສດລາຍງານໂອນ",
@@ -442,6 +448,8 @@ const vi: Record<OrderAdminKey, string> = {
   transferReference: "Mã tham chiếu ngân hàng",
   transferNote: "Ghi chú chuyển khoản của khách hàng",
   reportedAt: "Đã báo lúc",
+  reviewSlipHint:
+    "Tự kiểm tra ảnh biên lai và tiền thực nhận trong ngân hàng. Nếu ảnh giả, không rõ hoặc không đạt yêu cầu, từ chối báo cáo để khách tải ảnh mới. Thao tác này không hủy đơn hàng.",
   noTransfer: "Chưa có báo cáo chuyển khoản.",
   verify: "Xác nhận chuyển khoản",
   reject: "Từ chối báo cáo",

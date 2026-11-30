@@ -1,5 +1,13 @@
 import { useRef, useState } from "react";
-import { ArrowRight, Check, Clipboard, Info, Share2 } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  Clipboard,
+  ImagePlus,
+  Info,
+  Share2,
+} from "lucide-react";
 import type { Language } from "@shared/i18n";
 import type { PublicOrder } from "@shared/orders";
 import { money } from "@shared/shop";
@@ -15,6 +23,7 @@ type OrderReceiptProps = {
   purpose: OrderReceiptPurpose;
   onClose: () => void;
   onTrack?: () => void;
+  onReportTransfer?: () => void;
 };
 
 function localeFor(language: Language): string {
@@ -58,14 +67,18 @@ export default function OrderReceipt({
   purpose,
   onClose,
   onTrack,
+  onReportTransfer,
 }: OrderReceiptProps) {
   const { language } = useLanguage();
   const [copied, setCopied] = useState(false);
   const [summaryVisible, setSummaryVisible] = useState(false);
   const summaryRef = useRef<HTMLTextAreaElement>(null);
   const summary = buildOrderReceiptSummary(order, language);
-  const paymentNote =
-    order.paymentState === "verified"
+  const rejected = order.paymentState === "rejected";
+  const canReport = order.paymentState === "unpaid" || rejected;
+  const paymentNote = rejected
+    ? orderText(language, "paymentRejectedNote")
+    : order.paymentState === "verified"
       ? orderText(language, "paymentVerifiedNote")
       : orderText(language, "paymentReportPending");
 
@@ -104,7 +117,11 @@ export default function OrderReceipt({
 
   const title = orderText(
     language,
-    purpose === "payment" ? "paymentReceiptTitle" : "receiptTitle"
+    rejected
+      ? "paymentRejectedTitle"
+      : purpose === "payment"
+        ? "paymentReceiptTitle"
+        : "receiptTitle"
   );
 
   return (
@@ -113,17 +130,17 @@ export default function OrderReceipt({
       onClose={onClose}
       title={title}
       description={
-        purpose === "payment"
+        purpose === "payment" || rejected
           ? paymentNote
           : orderText(language, "referenceCapabilityWarning")
       }
     >
       <div className="order-checkout-content order-receipt">
         <span className="order-receipt-icon" aria-hidden="true">
-          {purpose === "payment" ? <Check size={28} /> : <Check size={28} />}
+          {rejected ? <AlertCircle size={28} /> : <Check size={28} />}
         </span>
         <h3>{title}</h3>
-        {purpose === "payment" && (
+        {(purpose === "payment" || rejected) && (
           <p className="order-receipt-status" role="status">
             {paymentNote}
           </p>
@@ -232,6 +249,20 @@ export default function OrderReceipt({
           </label>
         )}
         <div className="order-receipt-actions">
+          {onReportTransfer && canReport && (
+            <button
+              className="button button-orange"
+              type="button"
+              onClick={onReportTransfer}
+            >
+              <ImagePlus size={17} />
+              {orderText(
+                language,
+                rejected ? "uploadNewSlip" : "reportTransfer"
+              )}
+              <ArrowRight size={17} />
+            </button>
+          )}
           <button
             className="button button-outline"
             type="button"
@@ -244,11 +275,11 @@ export default function OrderReceipt({
           </button>
           {onTrack && (
             <button
-              className="button button-orange"
+              className="button button-outline"
               type="button"
               onClick={onTrack}
             >
-              {orderText(language, "trackAndReport")}
+              {orderText(language, "trackOrder")}
               <ArrowRight size={17} />
             </button>
           )}

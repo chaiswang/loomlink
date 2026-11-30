@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { orderText, type OrderTextKey } from "./orderText";
 import type { Language } from "./i18n";
 import { orderReceiptText } from "./orderReceiptText";
+import { orderAdminText } from "../client/src/lib/orderAdminText";
 
 const statusKeys: OrderTextKey[] = [
   "paymentState",
@@ -42,5 +43,14 @@ describe("order text dictionary", () => {
     }
     expect(orderText("th", "saveOrderReminder")).toContain("แคปหน้าจอ");
     expect(orderText("th", "paymentReceiptTitle")).toBe("ได้รับแจ้งโอนแล้ว");
+    expect(orderText("th", "reportTransfer")).toBe("แจ้งการโอนเงิน");
+    expect(orderText("th", "uploadNewSlip")).toBe("อัปโหลดสลิปใหม่");
+    expect(orderText("th", "paymentRejectedNote")).toContain(
+      "ยังไม่ได้ถูกยกเลิก"
+    );
+    for (const language of languages)
+      expect(
+        orderAdminText(language, "reviewSlipHint").trim().length
+      ).toBeGreaterThan(0);
   });
 });

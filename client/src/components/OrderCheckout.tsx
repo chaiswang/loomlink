@@ -172,7 +172,7 @@ export default function OrderCheckout({
         onClose={() => {
           if (!submitting) onClose();
         }}
-        onTrack={() => onTrack(receipt.reference, context)}
+        onReportTransfer={() => onTrack(receipt.reference, context)}
       />
     );
   }

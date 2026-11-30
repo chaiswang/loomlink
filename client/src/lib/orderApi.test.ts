@@ -12,6 +12,7 @@ import {
   OrderApiError,
   PaymentSlipFileError,
   pendingOrderStorageKey,
+  paymentReviewRefreshInterval,
   reportOrderPayment,
   saveLastOrderReference,
   savedOrderReferenceStorageKey,
@@ -51,6 +52,18 @@ const createdOrder = {
 };
 
 describe("public order API client", () => {
+  it("refreshes only reports awaiting manual review and stops after either staff decision", () => {
+    expect(paymentReviewRefreshInterval("reported")).toBe(15000);
+    for (const state of [
+      undefined,
+      "unpaid",
+      "verified",
+      "rejected",
+    ] as const) {
+      expect(paymentReviewRefreshInterval(state)).toBe(false);
+    }
+  });
+
   it("sends JSON and the required public order header on create and payment-report mutations", async () => {
     const fetchMock = vi
       .fn()

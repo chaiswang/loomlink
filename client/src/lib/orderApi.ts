@@ -11,6 +11,12 @@ import { paymentStates, fulfillmentStates } from "@shared/orders";
 export const pendingOrderStorageKey = "loomlink-pending-order";
 export const savedOrderReferenceStorageKey = "loomlink-last-order-reference";
 export const maxPaymentSlipBytes = 5 * 1024 * 1024;
+/** Visible-page review updates only; never schedules or retries a mutation. */
+export function paymentReviewRefreshInterval(
+  state?: PublicOrder["paymentState"]
+): 15000 | false {
+  return state === "reported" ? 15000 : false;
+}
 const customerOrderContextKey = "loomlink-order-context:";
 const orderMutationHeader = "X-LoomLink-Order";
 const orderReferencePattern = /^LL-[0-9A-F]{32}$/;

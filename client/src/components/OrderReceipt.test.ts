@@ -5,6 +5,7 @@ import type { PublicOrder } from "../../../shared/orders";
 import { LanguageProvider } from "../contexts/LanguageContext";
 import OrderReceipt from "./OrderReceipt";
 import { buildOrderReceiptSummary } from "./OrderReceipt";
+import { orderText } from "../../../shared/orderText";
 
 vi.mock("./ShopUI", async () => {
   const runtime = await import("react");
@@ -101,5 +102,59 @@ describe("customer receipt summary helper", () => {
     expect(markup).toContain("ລວມຄ່າສິນຄ້າ");
     expect(markup).not.toContain("Vientiane");
     expect(markup).not.toContain("0000 0000");
+  });
+
+  it("offers direct report/upload actions only while unpaid or rejected", () => {
+    vi.stubGlobal("React", React);
+    for (const paymentState of [
+      "unpaid",
+      "reported",
+      "verified",
+      "rejected",
+    ] as const) {
+      const markup = renderToStaticMarkup(
+        React.createElement(
+          LanguageProvider,
+          null,
+          React.createElement(OrderReceipt, {
+            open: true,
+            order: { ...order, paymentState },
+            purpose: "order",
+            onClose: () => undefined,
+            onReportTransfer: () => undefined,
+          })
+        )
+      );
+      if (paymentState === "unpaid")
+        expect(markup).toContain(orderText("lo", "reportTransfer"));
+      else if (paymentState === "rejected")
+        expect(markup).toContain(orderText("lo", "uploadNewSlip"));
+      else {
+        expect(markup).not.toContain(orderText("lo", "reportTransfer"));
+        expect(markup).not.toContain(orderText("lo", "uploadNewSlip"));
+      }
+    }
+  });
+
+  it("updates an open report receipt to rejection and asks for a new slip without claiming payment", () => {
+    vi.stubGlobal("React", React);
+    const markup = renderToStaticMarkup(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(OrderReceipt, {
+          open: true,
+          order: { ...order, paymentState: "rejected" },
+          purpose: "payment",
+          onClose: () => undefined,
+          onReportTransfer: () => undefined,
+        })
+      )
+    );
+    expect(markup).toContain(orderText("lo", "paymentRejectedTitle"));
+    expect(markup).toContain(orderText("lo", "paymentRejectedNote"));
+    expect(markup).toContain(orderText("lo", "uploadNewSlip"));
+    expect(markup).not.toContain(orderText("lo", "paymentReportPending"));
+    expect(markup).not.toContain(orderText("lo", "paymentVerifiedNote"));
   });
 });
