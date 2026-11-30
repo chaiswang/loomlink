@@ -21,6 +21,8 @@ The connected full-stack site includes a Web App Manifest and install icons. On 
 
 The service worker caches only public static assets and a small offline help page. It does not cache API responses, Admin/session pages, customer data, orders, payment reports, transfer slips, uploads, or object-storage responses. Orders, tracking, transfer reports, and Admin continue to require an internet connection. The repository-root `index.html` remains a static demo without the live backend; install the connected full application for real business functions.
 
+The square app icon contains the MarketMate symbol and wordmark. If you already added an older icon to the home screen, remove that shortcut and add it again after the updated full application is deployed.
+
 ## Product administration
 
 The `/admin` route uses Manus OAuth and the database-backed `admin` role. Products, localized text and upload metadata persist in managed MySQL; image bytes live in Manus object storage. See [the product admin guide](docs/product-admin.md) for usage, soft-delete/storage limitations and account grants.

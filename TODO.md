@@ -170,3 +170,16 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 หลักฐาน: manifest และไอคอน 3 ขนาดตอบ HTTP 200; `service-worker.js` และ offline page ตอบ 200. `pnpm check`, 132 tests, build, JSON validation, worker syntax validation และ `git diff --check` ผ่าน. Source regression tests ยืนยัน standalone manifest, prod-only registration และการแยก API/storage/navigation ออกจาก cache.
 
 สถานะส่งมอบ PWA: commit `cca905ac1f1b7d0b0c0fccffce9051923147cb63` ถูก push ไปยัง `origin/main` และบันทึกเป็น checkpoint. ไม่ได้ publish เว็บไซต์ เปลี่ยน DNS/SSL หรือสร้าง APK.
+
+
+### ปรับภาพไอคอนเต็มแบรนด์ — 30 พฤศจิกายน 2026
+
+- [x] รักษาสัญลักษณ์ MarketMate m เดิมที่ผู้ใช้ชอบ แต่ขยายให้เด่นในกรอบ app icon เติมสี teal/orange และใส่ wordmark “MarketMate” ในภาพไอคอน
+- [x] สร้าง raster sizes สำหรับ Android/iOS PWA รวม maskable-safe icon; เปลี่ยน manifest/apple-touch icon references และอัปเดต Service Worker cache version/explicit allowlist
+- [x] ตรวจภาพ final หนึ่งครั้ง, manifest paths/MIME, checks/build และ push asset/source changes ขึ้น GitHub เดิม; ไม่ Publish, สร้าง APK หรือเปลี่ยน DNS/SSL
+
+หลัง deploy เว็บตัวเต็มแล้ว ผู้ที่เพิ่มไอคอนเดิมไว้แล้วอาจต้องลบและเพิ่มใหม่เพื่อเห็น artwork ล่าสุด.
+
+หลักฐานไอคอน: ตรวจภาพ standard และ maskable แล้วว่าสัญลักษณ์เดิมและชื่อ MarketMate ครบ. สคริปต์แปลง WebP ต้นฉบับเป็น PNG ก่อนฝังใน SVG เพื่อให้ renderer แสดงโลโก้ได้จริง; สร้าง PNG 180/192/512 และ maskable 512 พร้อม alias สำหรับ URLs เดิมโดยคง favicon เดิม. Build ผ่าน; HTTP แบบอ่านอย่างเดียวคืน 200 และ MIME/ขนาด PNG ถูกต้องสำหรับ manifest, worker v2, offline page และไอคอนใหม่. ไม่มีการแก้ฐานข้อมูลหรือทดสอบติดตั้งบนโทรศัพท์จริง.
+
+ก่อนส่งมอบ `pnpm check`, 20 test files / 132 tests, production build, Prettier, syntax validation และ `git diff --check` ผ่าน. ผู้ตรวจทานอิสระยืนยันการเชื่อม Android/iOS, safe area และ cache safety; ข้อพบเรื่องแผนเดิมถูกแทนที่ได้รับการแก้โดยรักษาแผนเดิมทั้งหมดและต่อท้ายแผนไอคอนใหม่. ตรวจแล้ว `publishing.auto_publish:false`; ส่งชุดแก้ไขไป `origin/main` โดยไม่สั่ง Publish.

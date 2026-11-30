@@ -65,3 +65,9 @@ Brand essence: MarketMate เป็นคู่คิดของลูกค้
 Service worker cache เฉพาะ shell asset และหน้าอธิบายขณะ offline; ห้าม cache `/api/`, `/manus-storage/`, `/admin`, HTML ที่อาจมี session, account/PII, order/payment/slip data หรือ mutation responses. แอปยังต้องออนไลน์เพื่อสั่งซื้อ ดู Admin และแจ้ง/ตรวจสลิป; offline page อธิบายว่าต้องเชื่อมต่ออินเทอร์เน็ต. Manifest path ของแอปประกาศชัดใน HTML เพื่อชนะ manifest link อัตโนมัติของแพลตฟอร์ม; ไม่เปลี่ยน PWA config live ระหว่างที่ยังไม่ publish.
 
 การติดตั้งจากเบราว์เซอร์ต้องใช้ origin HTTPS ที่ใบรับรองเชื่อถือได้. รอบนี้แก้เฉพาะ source ใน GitHub เดิมและตรวจ Preview โดยไม่ publish, เปลี่ยน DNS/SSL, สร้าง APK, เขียนฐานข้อมูลหรือเก็บไฟล์ส่วนตัวออฟไลน์. Root `index.html` ยังคงเป็น static sample demo ที่ไม่มี Backend; PWA แอปจริงต้องใช้ full-stack build/deployment.
+
+## ปรับไอคอน PWA ตาม feedback — 30 พฤศจิกายน 2026
+
+ผู้ใช้ชอบโลโก้ MarketMate เดิม แต่ต้องการไอคอนที่เต็มพื้นที่และมีสีสันขึ้น พร้อมคำว่า “MarketMate” ภายในรูปไอคอนสำหรับการเพิ่มหน้าจอหลัก Android/iOS. คงสัญลักษณ์ m และจุดสีส้มเดิมโดยไม่วาดทับ/เปลี่ยนแบบ; วางสัญลักษณ์บนแผ่นสีงาช้างภายในพื้นไล่เฉดเขียวอมฟ้า เติม glow สีส้ม และจัด wordmark `MarketMate.` สีงาช้างพร้อมจุดสีส้มด้านล่าง ใช้ SVG source-controlled เพื่อสะกดชื่อแบรนด์ได้ถูกต้อง จากนั้น render PNG app icon 180/192/512 และ maskable 512 โดยวางโลโก้ใน safe zone. เปลี่ยน Apple touch icon, Manifest paths และ explicit Service Worker whitelist/cache version ให้ใช้ไฟล์ชุดใหม่. Favicon ขนาดเล็กคง monogram เดิมเพื่อให้ยังอ่านชัด.
+
+ผู้ที่ติดตั้งไอคอนเดิมไว้แล้วอาจต้องลบทางลัดเก่าและเพิ่มใหม่หลังเว็บไซต์ full-stack เผยแพร่บน HTTPS ที่เชื่อถือได้. รอบนี้เปลี่ยน source/Assets และ push GitHub เท่านั้น ไม่ Publish หรือเปลี่ยน DNS/SSL; root `index.html` ยังเป็น static demo.

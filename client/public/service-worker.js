@@ -1,20 +1,22 @@
 const CACHE_PREFIX = "marketmate-public-pwa-";
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const PRECACHE_URLS = [
   "/offline.html",
   "/brand/marketmate-mark.webp",
-  "/brand/marketmate-192.png",
-  "/brand/marketmate-512.png",
-  "/brand/marketmate-maskable-512.png",
+  "/brand/marketmate-app-icon-180.png",
+  "/brand/marketmate-app-icon-192.png",
+  "/brand/marketmate-app-icon-512.png",
+  "/brand/marketmate-app-icon-maskable-512.png",
   "/brand/apple-touch-icon.png",
   "/brand/favicon.png",
 ];
 const STATIC_MIME_TYPES = new Map([
   ["/offline.html", new Set(["text/html"])],
   ["/brand/marketmate-mark.webp", new Set(["image/webp"])],
-  ["/brand/marketmate-192.png", new Set(["image/png"])],
-  ["/brand/marketmate-512.png", new Set(["image/png"])],
-  ["/brand/marketmate-maskable-512.png", new Set(["image/png"])],
+  ["/brand/marketmate-app-icon-180.png", new Set(["image/png"])],
+  ["/brand/marketmate-app-icon-192.png", new Set(["image/png"])],
+  ["/brand/marketmate-app-icon-512.png", new Set(["image/png"])],
+  ["/brand/marketmate-app-icon-maskable-512.png", new Set(["image/png"])],
   ["/brand/apple-touch-icon.png", new Set(["image/png"])],
   ["/brand/favicon.png", new Set(["image/png"])],
 ]);

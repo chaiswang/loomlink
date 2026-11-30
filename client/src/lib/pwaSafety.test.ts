@@ -17,6 +17,7 @@ const manifest = JSON.parse(publicFile("manifest.webmanifest")) as {
   icons: Array<{ src: string; sizes: string; purpose: string }>;
 };
 const worker = publicFile("service-worker.js");
+const offline = publicFile("offline.html");
 const entry = readFileSync(
   fileURLToPath(new URL("../main.tsx", import.meta.url)),
   "utf8"
@@ -39,6 +40,13 @@ describe("MarketMate PWA safety contract", () => {
         expect.objectContaining({ sizes: "512x512", purpose: "maskable" }),
       ])
     );
+    expect(manifest.icons.map(icon => icon.src)).toEqual(
+      expect.arrayContaining([
+        "/brand/marketmate-app-icon-192.png",
+        "/brand/marketmate-app-icon-512.png",
+        "/brand/marketmate-app-icon-maskable-512.png",
+      ])
+    );
   });
 
   it("registers the worker only in production and declares the app manifest", () => {
@@ -46,6 +54,8 @@ describe("MarketMate PWA safety contract", () => {
     expect(entry).toContain('register("/service-worker.js", { scope: "/" })');
     expect(html).toContain('rel="manifest" href="/manifest.webmanifest"');
     expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"');
+    expect(html).toContain('href="/brand/marketmate-app-icon-180.png"');
+    expect(offline).toContain('src="/brand/marketmate-app-icon-192.png"');
   });
 
   it("never caches API, auth, object-storage or dynamic navigation responses", () => {
