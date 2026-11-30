@@ -163,8 +163,10 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [x] เพิ่ม Web App Manifest สำหรับ MarketMate ด้วยชื่อ/ชื่อสั้น ไอคอน 192×192, 512×512 และ maskable, สีแบรนด์, start URL และ standalone display; เพิ่ม metadata/ไอคอนสำหรับ Add to Home Screen บน iOS
 - [x] ลงทะเบียน root-scoped Service Worker เฉพาะ production build; ให้เบราว์เซอร์เพิ่ม MarketMate บนหน้าจอหลักได้โดยไม่ต้องเผยแพร่ผ่าน app store และแสดงหน้าแจ้งการเชื่อมต่อเมื่อ offline
 - [x] แคชได้เฉพาะไฟล์สาธารณะที่ versioned และ offline help; ห้าม cache API, HTML/session responses, Admin/customer account, PII, orders, payment reports, slips หรือ uploads; ระบุว่าการทำรายการและ Backend ต้องออนไลน์
-- [ ] ตรวจ types/tests/build, manifest, icons, worker/offline response ด้วย Preview HTTP แบบอ่านอย่างเดียว; push โค้ดขึ้น GitHub เดิม โดยไม่สร้าง APK, Publish, เปลี่ยน DNS/SSL หรือเขียนฐานข้อมูล
+- [x] ตรวจ types/tests/build, manifest, icons, worker/offline response ด้วย Preview HTTP แบบอ่านอย่างเดียว; push โค้ดขึ้น GitHub เดิม โดยไม่สร้าง APK, Publish, เปลี่ยน DNS/SSL หรือเขียนฐานข้อมูล
 
 ข้อจำกัด deployment: การเพิ่มไอคอนจากเบราว์เซอร์ต้องเปิดเว็บผ่าน HTTPS ที่มีใบรับรองเชื่อถือได้; source PWA ยังไม่เปลี่ยน live domain เอง. `index.html` ที่ root เป็น static demo ไม่มี Backend และไม่ใช่ PWA ของแอปเต็ม.
 
 หลักฐาน: manifest และไอคอน 3 ขนาดตอบ HTTP 200; `service-worker.js` และ offline page ตอบ 200. `pnpm check`, 132 tests, build, JSON validation, worker syntax validation และ `git diff --check` ผ่าน. Source regression tests ยืนยัน standalone manifest, prod-only registration และการแยก API/storage/navigation ออกจาก cache.
+
+สถานะส่งมอบ PWA: commit `cca905ac1f1b7d0b0c0fccffce9051923147cb63` ถูก push ไปยัง `origin/main` และบันทึกเป็น checkpoint. ไม่ได้ publish เว็บไซต์ เปลี่ยน DNS/SSL หรือสร้าง APK.
