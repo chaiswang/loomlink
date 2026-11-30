@@ -21,6 +21,10 @@ import { useLanguage } from "../contexts/LanguageContext";
 import { adminApi, AdminApiError, type AdminProduct } from "../lib/adminApi";
 import { adminText, type AdminKey } from "../lib/adminText";
 import ProductEditor, { adminErrorKey } from "../components/ProductEditor";
+import AdminOrders from "../components/AdminOrders";
+import AdminStaff from "../components/AdminStaff";
+import { orderAdminText } from "../lib/orderAdminText";
+import type { AccountRole } from "@shared/orders";
 import { money } from "@shared/shop";
 import "./admin.css";
 
@@ -37,9 +41,10 @@ export default function Admin() {
   const [remove, setRemove] = useState<AdminProduct | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<AdminKey | null>(null);
+  const [tab, setTab] = useState<"orders" | "products" | "staff">("orders");
   const list = useQuery({
     queryKey: ["admin-products", auth.user?.id],
-    enabled: auth.user?.role === "admin",
+    enabled: auth.user?.role === "admin" && tab === "products",
     queryFn: () =>
       adminApi<{ products: AdminProduct[] }>("/api/admin/products"),
     retry: false,
@@ -47,7 +52,7 @@ export default function Admin() {
   });
   useEffect(() => {
     const oldTitle = document.title;
-    document.title = "Product Admin | LoomLink";
+    document.title = "Store Admin | LoomLink";
     const existing = document.querySelector('meta[name="robots"]');
     const oldRobots = existing?.getAttribute("content");
     const robots = existing || document.createElement("meta");
@@ -63,6 +68,12 @@ export default function Admin() {
     };
   }, []);
   const canDiscard = () => !dirty || window.confirm(t("discard"));
+  function selectTab(next: "orders" | "products" | "staff") {
+    if (busy || deleting || !canDiscard()) return;
+    setDirty(false);
+    setRemove(null);
+    setTab(next);
+  }
   function choose(product: AdminProduct | null) {
     if (busy || !canDiscard()) return;
     setDirty(false);
@@ -127,7 +138,7 @@ export default function Admin() {
               className="admin-back"
               href="/"
               onClick={event => {
-                if (busy || !canDiscard()) event.preventDefault();
+                if (busy || deleting || !canDiscard()) event.preventDefault();
               }}
             >
               <ArrowLeft size={16} />
@@ -183,7 +194,7 @@ export default function Admin() {
               </button>
             )}
           </section>
-        ) : auth.user.role !== "admin" ? (
+        ) : auth.user.role !== "admin" && auth.user.role !== "staff" ? (
           <section className="admin-access admin-panel">
             <ShieldCheck size={36} />
             <h2>{t("forbiddenTitle")}</h2>
@@ -202,128 +213,173 @@ export default function Admin() {
               <Info size={17} />
               <span>{t("notice")}</span>
             </div>
-            <div className="admin-workspace">
-              <aside className="admin-panel admin-product-list">
-                <div className="admin-list-heading">
-                  <h2>
-                    {t("list")}
-                    <small>{list.data?.products.length ?? "—"}</small>
-                  </h2>
+            <nav className="admin-tabs" aria-label={t("title")}>
+              <button
+                className={tab === "orders" ? "active" : ""}
+                aria-current={tab === "orders" ? "page" : undefined}
+                onClick={() => selectTab("orders")}
+              >
+                {orderAdminText(language, "ordersTab")}
+              </button>
+              {auth.user.role === "admin" && (
+                <>
                   <button
-                    className="admin-icon-button"
-                    aria-label={t("refresh")}
-                    disabled={busy || deleting || list.isFetching}
-                    onClick={() => void refresh()}
+                    className={tab === "products" ? "active" : ""}
+                    aria-current={tab === "products" ? "page" : undefined}
+                    disabled={busy || deleting}
+                    onClick={() => selectTab("products")}
                   >
-                    <RefreshCw
-                      size={17}
-                      className={list.isFetching ? "admin-spinner" : ""}
-                    />
+                    {orderAdminText(language, "productsTab")}
                   </button>
-                </div>
-                <button
-                  className="button button-orange full"
-                  onClick={() => choose(null)}
-                  disabled={busy || deleting}
-                >
-                  <Plus size={17} />
-                  {t("newProduct")}
-                </button>
-                <label className="admin-search">
-                  <Search size={17} />
-                  <input
-                    type="search"
-                    aria-label={t("search")}
-                    placeholder={t("search")}
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                  />
-                </label>
-                {list.isPending ? (
-                  <p className="admin-list-message" role="status">
-                    {t("loading")}
-                  </p>
-                ) : list.isError ? (
-                  <div className="admin-error" role="alert">
-                    <p>{t(adminErrorKey(list.error))}</p>
+                  <button
+                    className={tab === "staff" ? "active" : ""}
+                    aria-current={tab === "staff" ? "page" : undefined}
+                    disabled={busy || deleting}
+                    onClick={() => selectTab("staff")}
+                  >
+                    {orderAdminText(language, "staffTab")}
+                  </button>
+                </>
+              )}
+            </nav>
+            {tab === "orders" ? (
+              <AdminOrders
+                language={language}
+                role={auth.user.role as AccountRole}
+              />
+            ) : tab === "staff" && auth.user.role === "admin" ? (
+              <AdminStaff
+                language={language}
+                onRoleUpdated={async () => {
+                  await auth.refresh();
+                }}
+              />
+            ) : auth.user.role === "admin" ? (
+              <div className="admin-workspace">
+                <aside className="admin-panel admin-product-list">
+                  <div className="admin-list-heading">
+                    <h2>
+                      {t("list")}
+                      <small>{list.data?.products.length ?? "—"}</small>
+                    </h2>
                     <button
-                      className="admin-text-action"
-                      onClick={() =>
-                        sessionError ? startLogin() : void list.refetch()
-                      }
+                      className="admin-icon-button"
+                      aria-label={t("refresh")}
+                      disabled={busy || deleting || list.isFetching}
+                      onClick={() => void refresh()}
                     >
-                      {t(sessionError ? "login" : "retry")}
+                      <RefreshCw
+                        size={17}
+                        className={list.isFetching ? "admin-spinner" : ""}
+                      />
                     </button>
                   </div>
-                ) : (
-                  <>
-                    {list.data.products.some(p => p.isSample) && (
-                      <p className="admin-help admin-sample-hint">
-                        {t("sampleHint")}
-                      </p>
-                    )}
-                    <div className="admin-list-items">
-                      {filtered.map(product => (
-                        <article
-                          className={`admin-list-item ${selected?.id === product.id ? "selected" : ""}`}
-                          key={product.id}
-                        >
-                          <button
-                            className="admin-product-select"
-                            disabled={busy || deleting}
-                            onClick={() => choose(product)}
-                            aria-label={`${t("edit")}: ${product.names[language]}`}
-                          >
-                            {product.image ? (
-                              <img src={product.image} alt="" />
-                            ) : (
-                              <span className="admin-list-photo">
-                                <ImagePlus size={21} />
-                              </span>
-                            )}
-                            <span>
-                              <strong>{product.names[language]}</strong>
-                              <small>{money(product.prices[0], "LAK")}</small>
-                              <span
-                                className={`admin-status ${product.published ? "visible" : ""}`}
-                              >
-                                {t(product.published ? "active" : "draft")}
-                              </span>
-                              {product.isSample && <small>{t("sample")}</small>}
-                            </span>
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            className="admin-delete-button"
-                            aria-label={`${t("delete")}: ${product.names[language]}`}
-                            disabled={busy || deleting}
-                            onClick={() => {
-                              if (!canDiscard()) return;
-                              setRemove(product);
-                              setDeleteError(null);
-                            }}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </article>
-                      ))}
+                  <button
+                    className="button button-orange full"
+                    onClick={() => choose(null)}
+                    disabled={busy || deleting}
+                  >
+                    <Plus size={17} />
+                    {t("newProduct")}
+                  </button>
+                  <label className="admin-search">
+                    <Search size={17} />
+                    <input
+                      type="search"
+                      aria-label={t("search")}
+                      placeholder={t("search")}
+                      value={search}
+                      onChange={e => setSearch(e.target.value)}
+                    />
+                  </label>
+                  {list.isPending ? (
+                    <p className="admin-list-message" role="status">
+                      {t("loading")}
+                    </p>
+                  ) : list.isError ? (
+                    <div className="admin-error" role="alert">
+                      <p>{t(adminErrorKey(list.error))}</p>
+                      <button
+                        className="admin-text-action"
+                        onClick={() =>
+                          sessionError ? startLogin() : void list.refetch()
+                        }
+                      >
+                        {t(sessionError ? "login" : "retry")}
+                      </button>
                     </div>
-                    {!filtered.length && (
-                      <p className="admin-list-message">
-                        {search ? t("notFound") : t("empty")}
-                      </p>
-                    )}
-                  </>
-                )}
-              </aside>
-              <ProductEditor
-                key={editorKey}
-                product={selected}
-                onSaved={saved}
-                onDirty={setDirty}
-                onBusy={setBusy}
-              />
-            </div>
+                  ) : (
+                    <>
+                      {list.data.products.some(p => p.isSample) && (
+                        <p className="admin-help admin-sample-hint">
+                          {t("sampleHint")}
+                        </p>
+                      )}
+                      <div className="admin-list-items">
+                        {filtered.map(product => (
+                          <article
+                            className={`admin-list-item ${selected?.id === product.id ? "selected" : ""}`}
+                            key={product.id}
+                          >
+                            <button
+                              className="admin-product-select"
+                              disabled={busy || deleting}
+                              onClick={() => choose(product)}
+                              aria-label={`${t("edit")}: ${product.names[language]}`}
+                            >
+                              {product.image ? (
+                                <img src={product.image} alt="" />
+                              ) : (
+                                <span className="admin-list-photo">
+                                  <ImagePlus size={21} />
+                                </span>
+                              )}
+                              <span>
+                                <strong>{product.names[language]}</strong>
+                                <small>{money(product.prices[0], "LAK")}</small>
+                                <span
+                                  className={`admin-status ${product.published ? "visible" : ""}`}
+                                >
+                                  {t(product.published ? "active" : "draft")}
+                                </span>
+                                {product.isSample && (
+                                  <small>{t("sample")}</small>
+                                )}
+                              </span>
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              className="admin-delete-button"
+                              aria-label={`${t("delete")}: ${product.names[language]}`}
+                              disabled={busy || deleting}
+                              onClick={() => {
+                                if (!canDiscard()) return;
+                                setRemove(product);
+                                setDeleteError(null);
+                              }}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </article>
+                        ))}
+                      </div>
+                      {!filtered.length && (
+                        <p className="admin-list-message">
+                          {search ? t("notFound") : t("empty")}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </aside>
+                <ProductEditor
+                  key={editorKey}
+                  product={selected}
+                  onSaved={saved}
+                  onDirty={setDirty}
+                  onBusy={setBusy}
+                />
+              </div>
+            ) : null}
           </>
         )}
       </main>

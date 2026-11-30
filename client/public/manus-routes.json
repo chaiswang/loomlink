@@ -1,6 +1,6 @@
 {
   "routes": [
     { "path": "/", "title": "LoomLink — Vietnam to Laos Fashion" },
-    { "path": "/admin", "title": "LoomLink — Product Admin" }
+    { "path": "/admin", "title": "LoomLink — Orders, Products and Staff" }
   ]
 }

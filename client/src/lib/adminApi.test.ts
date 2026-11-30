@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { COOKIE_NAME } from "../../../shared/const";
-import { adminApi } from "./adminApi";
+import {
+  adminApi,
+  fetchAdminOrders,
+  reviewAdminPayment,
+  updateAdminShipping,
+  updateAdminStaffRole,
+} from "./adminApi";
 
 afterEach(() => vi.unstubAllGlobals());
 describe("Admin API client", () => {
@@ -61,5 +67,57 @@ describe("Admin API client", () => {
       status: 403,
       code: "FORBIDDEN",
     });
+  });
+  it("serializes order queue search, filters, and pagination as query parameters", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ orders: [], sales: {}, page: 2, hasMore: false })
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    await fetchAdminOrders({
+      search: "LL-ABC 123",
+      payment: "reported",
+      fulfillment: "in_transit_vietnam",
+      page: 2,
+    });
+    const url = new URL(
+      fetchMock.mock.calls[0][0] as string,
+      "http://localhost"
+    );
+    expect(url.pathname).toBe("/api/admin/orders");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      search: "LL-ABC 123",
+      payment: "reported",
+      fulfillment: "in_transit_vietnam",
+      page: "2",
+    });
+  });
+  it("sends JSON bodies and the admin CSRF header for guarded mutations", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(new Response(JSON.stringify({ order: {} })))
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    await reviewAdminPayment("order/a", "rejected", "Amount mismatch");
+    await updateAdminShipping("order/a", null, "Clear old quote");
+    await updateAdminStaffRole(7, "staff");
+    const [paymentCall, shippingCall, staffCall] = fetchMock.mock.calls;
+    expect(paymentCall[0]).toBe("/api/admin/orders/order%2Fa/payment");
+    expect(paymentCall[1].headers.get("Content-Type")).toBe("application/json");
+    expect(paymentCall[1].headers.get("X-LoomLink-Admin")).toBe("1");
+    expect(JSON.parse(paymentCall[1].body)).toEqual({
+      decision: "rejected",
+      note: "Amount mismatch",
+    });
+    expect(JSON.parse(shippingCall[1].body)).toEqual({
+      shippingLak: null,
+      note: "Clear old quote",
+    });
+    expect(staffCall[0]).toBe("/api/admin/staff/7");
+    expect(JSON.parse(staffCall[1].body)).toEqual({ role: "staff" });
   });
 });

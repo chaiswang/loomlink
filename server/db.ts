@@ -114,8 +114,9 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     values.role = user.role;
     updateSet.role = user.role;
   } else if (user.openId === ENV.ownerOpenId) {
+    // Bootstrap the configured owner as admin only when inserting. Do not
+    // silently restore a later database-backed role change on every login.
     values.role = "admin";
-    updateSet.role = "admin";
   }
 
   if (!values.lastSignedIn) values.lastSignedIn = new Date();

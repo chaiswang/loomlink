@@ -32,7 +32,10 @@ import {
 } from "../components/ShopUI";
 import Catalog from "../components/Catalog";
 import PackageFinder from "../components/PackageFinder";
-import { Shipping, Tracking } from "../components/ShippingTracking";
+import { Shipping } from "../components/ShippingTracking";
+import OrderCheckout from "../components/OrderCheckout";
+import OrderTracking from "../components/OrderTracking";
+import "../components/orders.css";
 import { adminText } from "../lib/adminText";
 import {
   packages,
@@ -49,6 +52,7 @@ import {
   type ServicePackage,
 } from "@shared/shop";
 import { orderMessage, bookingMessage } from "@shared/messages";
+import { orderText } from "@shared/orderText";
 
 export type ContactIntent =
   | { kind: "general" }
@@ -62,6 +66,12 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
   const [intent, setIntent] = useState<ContactIntent | null>(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [trackingLaunch, setTrackingLaunch] = useState<{
+    reference: string;
+    openPaymentReport: boolean;
+    nonce: number;
+  } | null>(null);
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("loomlink-cart") || "[]");
@@ -90,6 +100,15 @@ export default function Home() {
       /* private browser */
     }
   }, [cart]);
+  useEffect(() => {
+    if (!trackingLaunch) return;
+    const frame = window.requestAnimationFrame(() =>
+      document
+        .getElementById("tracking")
+        ?.scrollIntoView({ behavior: "smooth" })
+    );
+    return () => window.cancelAnimationFrame(frame);
+  }, [trackingLaunch]);
   const catalog = useQuery({
     queryKey: ["catalog"],
     retry: 1,
@@ -161,9 +180,8 @@ export default function Home() {
             : t("contactMessage");
   const waUrl = whatsAppUrl(message);
   const checkout = () => {
-    const url = whatsAppUrl(orderMessage(language, activeCart, productData));
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
-    else contact({ kind: "order" });
+    setCartOpen(false);
+    setCheckoutOpen(true);
   };
   const startContact = (value: ContactIntent) => {
     let msg = t("contactMessage");
@@ -439,7 +457,7 @@ export default function Home() {
           </div>
         </section>
         <Shipping contact={startContact} />
-        <Tracking contact={startContact} />
+        <OrderTracking navigationRequest={trackingLaunch} />
         <section className="closing-banner wrap">
           <div>
             <p className="eyebrow">
@@ -588,9 +606,9 @@ export default function Home() {
                 {t("shippingSeparate")}
               </p>
               <button className="button button-orange full" onClick={checkout}>
-                <MessageCircle size={18} />
-                {t("orderWhatsApp")}
-                <ArrowUpRight size={17} />
+                <ShoppingBag size={18} />
+                {orderText(language, "beginCheckout")}
+                <ArrowRight size={17} />
               </button>
               <button
                 className="cart-continue"
@@ -623,6 +641,21 @@ export default function Home() {
           </div>
         )}
       </Modal>
+      <OrderCheckout
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        items={activeCart}
+        products={productData}
+        onCreated={() => setCart([])}
+        onTrack={reference => {
+          setCheckoutOpen(false);
+          setTrackingLaunch({
+            reference,
+            openPaymentReport: true,
+            nonce: Date.now(),
+          });
+        }}
+      />
       <Modal
         open={!!intent}
         onClose={() => setIntent(null)}

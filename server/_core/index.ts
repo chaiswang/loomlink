@@ -9,6 +9,7 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { registerShopRoutes } from "../shopRoutes";
 import { registerProductRoutes } from "../productRoutes";
+import { registerOrderRoutes } from "../orderRoutes";
 import { isDatabaseConfigured, pingDatabase } from "../db";
 
 async function startServer() {
@@ -33,6 +34,7 @@ async function startServer() {
   // These routes install their own body parsers after authentication and CSRF checks.
   registerProductRoutes(app);
   registerShopRoutes(app);
+  registerOrderRoutes(app);
 
   // General parsers remain available to OAuth and tRPC routes.
   app.use(express.json({ limit: "50mb" }));

@@ -1,5 +1,6 @@
 import {
   boolean,
+  bigint,
   int,
   json,
   mysqlEnum,
@@ -21,7 +22,7 @@ export const users = mysqlTable("users", {
   name: text("name"),
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  role: mysqlEnum("role", ["user", "staff", "admin"]).default("user").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -65,3 +66,98 @@ export const products = mysqlTable("products", {
 export type Product = typeof products.$inferSelect;
 export type InsertProduct = typeof products.$inferInsert;
 export type ProductImage = typeof productImages.$inferSelect;
+
+export type StoredPaymentReport = {
+  amountLak: number;
+  transferredAt: string;
+  reference: string;
+  note: string;
+  reportedAt: string;
+};
+
+export const orders = mysqlTable("orders", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  reference: varchar("reference", { length: 35 }).notNull().unique(),
+  idempotencyKey: varchar("idempotencyKey", { length: 36 }).notNull().unique(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+  language: mysqlEnum("language", ["lo", "th", "en", "vi"]).notNull(),
+  customerName: varchar("customerName", { length: 200 }).notNull(),
+  contact: varchar("contact", { length: 200 }).notNull(),
+  deliveryAddress: text("deliveryAddress").notNull(),
+  customerNote: text("customerNote").notNull(),
+  itemCount: int("itemCount", { unsigned: true }).notNull(),
+  subtotalLak: bigint("subtotalLak", {
+    mode: "number",
+    unsigned: true,
+  }).notNull(),
+  shippingLak: bigint("shippingLak", { mode: "number", unsigned: true }),
+  paymentState: mysqlEnum("paymentState", [
+    "unpaid",
+    "reported",
+    "verified",
+    "rejected",
+  ])
+    .default("unpaid")
+    .notNull(),
+  fulfillmentState: mysqlEnum("fulfillmentState", [
+    "pending",
+    "supplier_ordered",
+    "in_transit_vietnam",
+    "halfway",
+    "arrived_laos",
+    "laos_warehouse",
+    "local_delivery",
+    "delivered",
+  ])
+    .default("pending")
+    .notNull(),
+  paymentReport: json("paymentReport").$type<StoredPaymentReport | null>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const orderItems = mysqlTable("orderItems", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  orderId: varchar("orderId", { length: 36 })
+    .notNull()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  productId: varchar("productId", { length: 36 }).notNull(),
+  names: json("names").$type<LocalizedProductText>().notNull(),
+  quantity: int("quantity", { unsigned: true }).notNull(),
+  unitPriceLak: bigint("unitPriceLak", {
+    mode: "number",
+    unsigned: true,
+  }).notNull(),
+  lineTotalLak: bigint("lineTotalLak", {
+    mode: "number",
+    unsigned: true,
+  }).notNull(),
+});
+
+export const orderEvents = mysqlTable("orderEvents", {
+  id: int("id", { unsigned: true }).autoincrement().primaryKey(),
+  orderId: varchar("orderId", { length: 36 })
+    .notNull()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  kind: mysqlEnum("kind", [
+    "created",
+    "payment",
+    "fulfillment",
+    "shipping",
+  ]).notNull(),
+  fromState: varchar("fromState", { length: 64 }),
+  toState: varchar("toState", { length: 128 }).notNull(),
+  actorOpenId: varchar("actorOpenId", { length: 64 }),
+  actorRole: mysqlEnum("actorRole", [
+    "user",
+    "staff",
+    "admin",
+    "customer",
+  ]).notNull(),
+  note: text("note"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Order = typeof orders.$inferSelect;
+export type OrderItem = typeof orderItems.$inferSelect;
+export type OrderEventRow = typeof orderEvents.$inferSelect;

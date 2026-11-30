@@ -1,17 +1,17 @@
 import type { Language } from "@shared/i18n";
 
 const en = {
-  manage: "Product admin",
-  title: "Your product workspace",
-  subtitle: "Manage products, tier prices and photos in one place.",
+  manage: "Store admin",
+  title: "Store operations workspace",
+  subtitle: "Manage orders, products and Staff access in one place.",
   back: "Back to store",
-  loginTitle: "Sign in to manage products",
+  loginTitle: "Sign in to manage the store",
   loginHint:
-    "Use your Manus account. Only accounts granted the admin role can manage products.",
+    "Use your Manus account. Admins manage products and Staff access; Admins and Staff manage orders.",
   login: "Sign in with Manus",
-  forbiddenTitle: "Admin access required",
+  forbiddenTitle: "Store access required",
   forbidden:
-    "You are signed in, but this account does not have the admin role. Ask the store owner to grant access to this exact account.",
+    "You are signed in, but this account does not have an Admin or Staff role. Ask the store owner to grant access to this exact synced account.",
   loading: "Loading…",
   retry: "Try again",
   logout: "Sign out",
@@ -82,23 +82,23 @@ const en = {
   imageError:
     "The photo could not be uploaded. Check its type and size, then try again.",
   notice:
-    "Changes are stored in the shared project database. Saving a product does not publish the website.",
+    "Orders and changes are stored in the shared project database. Saving a product does not publish the website.",
   count: "products",
   dataError: "Cannot load products.",
 };
 type AdminKey = keyof typeof en;
 const th: Record<AdminKey, string> = {
-  manage: "จัดการสินค้า",
-  title: "พื้นที่จัดการสินค้าของคุณ",
-  subtitle: "เพิ่มสินค้า รูปภาพ และราคาขายปลีก–ขายส่งได้ในที่เดียว",
+  manage: "จัดการร้านค้า",
+  title: "พื้นที่จัดการร้านค้า",
+  subtitle: "จัดการคำสั่งซื้อ สินค้า และสิทธิ์พนักงานได้ในที่เดียว",
   back: "กลับหน้าร้าน",
-  loginTitle: "เข้าสู่ระบบเพื่อจัดการสินค้า",
+  loginTitle: "เข้าสู่ระบบเพื่อจัดการร้านค้า",
   loginHint:
-    "ใช้บัญชี Manus ของคุณ เฉพาะบัญชีที่ได้รับสิทธิ์ Admin เท่านั้นที่จัดการสินค้าได้",
+    "ใช้บัญชี Manus ของคุณ ผู้ดูแลจัดการสินค้าและสิทธิ์พนักงานได้ ส่วนผู้ดูแลและพนักงานจัดการคำสั่งซื้อได้",
   login: "เข้าสู่ระบบด้วย Manus",
-  forbiddenTitle: "ต้องมีสิทธิ์ Admin",
+  forbiddenTitle: "ต้องมีสิทธิ์ร้านค้า",
   forbidden:
-    "บัญชีนี้เข้าสู่ระบบแล้ว แต่ยังไม่มีสิทธิ์ Admin กรุณาให้เจ้าของร้านกำหนดสิทธิ์ให้บัญชีนี้โดยเฉพาะ",
+    "บัญชีนี้เข้าสู่ระบบแล้ว แต่ยังไม่มีบทบาทผู้ดูแลหรือพนักงาน กรุณาให้เจ้าของร้านกำหนดสิทธิ์ให้บัญชีที่ซิงก์นี้โดยเฉพาะ",
   loading: "กำลังโหลด…",
   retry: "ลองอีกครั้ง",
   logout: "ออกจากระบบ",
@@ -165,22 +165,22 @@ const th: Record<AdminKey, string> = {
   notFound: "ไม่พบสินค้านี้แล้ว กรุณาโหลดรายการใหม่",
   imageError: "อัปโหลดรูปไม่สำเร็จ กรุณาตรวจชนิดและขนาดไฟล์แล้วลองใหม่",
   notice:
-    "ข้อมูลบันทึกในฐานข้อมูลร่วมของโปรเจกต์ การบันทึกสินค้าไม่ใช่การเผยแพร่เว็บไซต์",
+    "คำสั่งซื้อและการเปลี่ยนแปลงบันทึกในฐานข้อมูลร่วมของโปรเจกต์ การบันทึกสินค้าไม่ใช่การเผยแพร่เว็บไซต์",
   count: "สินค้า",
   dataError: "โหลดรายการสินค้าไม่ได้",
 };
 const lo: Record<AdminKey, string> = {
-  manage: "ຈັດການສິນຄ້າ",
-  title: "ພື້ນທີ່ຈັດການສິນຄ້າຂອງທ່ານ",
-  subtitle: "ເພີ່ມສິນຄ້າ ຮູບພາບ ແລະລາຄາຂາຍຍ່ອຍ–ຂາຍສົ່ງໃນບ່ອນດຽວ",
+  manage: "ຈັດການຮ້ານຄ້າ",
+  title: "ພື້ນທີ່ຈັດການຮ້ານຄ້າ",
+  subtitle: "ຈັດການອໍເດີ ສິນຄ້າ ແລະສິດພະນັກງານໃນບ່ອນດຽວ",
   back: "ກັບໜ້າຮ້ານ",
-  loginTitle: "ເຂົ້າລະບົບເພື່ອຈັດການສິນຄ້າ",
+  loginTitle: "ເຂົ້າລະບົບເພື່ອຈັດການຮ້ານຄ້າ",
   loginHint:
-    "ໃຊ້ບັນຊີ Manus ຂອງທ່ານ ສະເພາະບັນຊີທີ່ມີສິດ Admin ເທົ່ານັ້ນທີ່ຈັດການໄດ້",
+    "ໃຊ້ບັນຊີ Manus ຂອງທ່ານ ຜູ້ດູແລຈັດການສິນຄ້າແລະສິດພະນັກງານ ຜູ້ດູແລແລະພະນັກງານຈັດການອໍເດີໄດ້",
   login: "ເຂົ້າລະບົບດ້ວຍ Manus",
-  forbiddenTitle: "ຕ້ອງມີສິດ Admin",
+  forbiddenTitle: "ຕ້ອງມີສິດຮ້ານຄ້າ",
   forbidden:
-    "ບັນຊີນີ້ເຂົ້າລະບົບແລ້ວ ແຕ່ຍັງບໍ່ມີສິດ Admin ກະລຸນາໃຫ້ເຈົ້າຂອງຮ້ານກຳນົດສິດໃຫ້ບັນຊີນີ້",
+    "ບັນຊີນີ້ເຂົ້າລະບົບແລ້ວ ແຕ່ບໍ່ມີບົດບາດຜູ້ດູແລຫຼືພະນັກງານ ກະລຸນາໃຫ້ເຈົ້າຂອງຮ້ານກຳນົດສິດໃຫ້ບັນຊີທີ່ຊິ້ງແລ້ວນີ້",
   loading: "ກຳລັງໂຫຼດ…",
   retry: "ລອງອີກຄັ້ງ",
   logout: "ອອກຈາກລະບົບ",
@@ -243,22 +243,22 @@ const lo: Record<AdminKey, string> = {
   notFound: "ບໍ່ພົບສິນຄ້ານີ້ ກະລຸນາໂຫຼດລາຍການໃໝ່",
   imageError: "ອັບໂຫຼດຮູບບໍ່ສຳເລັດ ກວດປະເພດແລະຂະໜາດໄຟລ໌ແລ້ວລອງໃໝ່",
   notice:
-    "ຂໍ້ມູນບັນທຶກໃນຖານຂໍ້ມູນຮ່ວມຂອງໂປຣເຈັກ ການບັນທຶກສິນຄ້າບໍ່ແມ່ນການເຜີຍແຜ່ເວັບໄຊ",
+    "ອໍເດີແລະການປ່ຽນແປງບັນທຶກໃນຖານຂໍ້ມູນຮ່ວມຂອງໂປຣເຈັກ ການບັນທຶກສິນຄ້າບໍ່ແມ່ນການເຜີຍແຜ່ເວັບໄຊ",
   count: "ສິນຄ້າ",
   dataError: "ໂຫຼດລາຍການສິນຄ້າບໍ່ໄດ້",
 };
 const vi: Record<AdminKey, string> = {
-  manage: "Quản lý sản phẩm",
-  title: "Không gian quản lý sản phẩm",
-  subtitle: "Quản lý sản phẩm, ảnh và giá bán lẻ–bán sỉ tại một nơi.",
+  manage: "Quản lý cửa hàng",
+  title: "Không gian vận hành cửa hàng",
+  subtitle: "Quản lý đơn hàng, sản phẩm và quyền nhân viên tại một nơi.",
   back: "Về cửa hàng",
-  loginTitle: "Đăng nhập để quản lý sản phẩm",
+  loginTitle: "Đăng nhập để quản lý cửa hàng",
   loginHint:
-    "Dùng tài khoản Manus. Chỉ tài khoản có quyền admin mới được quản lý sản phẩm.",
+    "Dùng tài khoản Manus. Admin quản lý sản phẩm và quyền nhân viên; Admin và Nhân viên quản lý đơn hàng.",
   login: "Đăng nhập bằng Manus",
-  forbiddenTitle: "Cần quyền admin",
+  forbiddenTitle: "Cần quyền truy cập cửa hàng",
   forbidden:
-    "Bạn đã đăng nhập nhưng tài khoản chưa có quyền admin. Hãy nhờ chủ cửa hàng cấp quyền cho đúng tài khoản này.",
+    "Bạn đã đăng nhập nhưng tài khoản chưa có vai trò Admin hoặc Nhân viên. Hãy nhờ chủ cửa hàng cấp quyền cho đúng tài khoản đã đồng bộ này.",
   loading: "Đang tải…",
   retry: "Thử lại",
   logout: "Đăng xuất",
@@ -326,7 +326,7 @@ const vi: Record<AdminKey, string> = {
   notFound: "Sản phẩm không còn tồn tại. Hãy tải lại danh sách.",
   imageError: "Không thể tải ảnh. Kiểm tra loại và kích thước rồi thử lại.",
   notice:
-    "Thay đổi được lưu trong cơ sở dữ liệu chung của dự án. Lưu sản phẩm không phải là xuất bản website.",
+    "Đơn hàng và thay đổi được lưu trong cơ sở dữ liệu chung của dự án. Lưu sản phẩm không phải là xuất bản website.",
   count: "sản phẩm",
   dataError: "Không thể tải danh sách sản phẩm.",
 };
