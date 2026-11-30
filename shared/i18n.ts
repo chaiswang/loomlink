@@ -8,9 +8,10 @@ export type { Dictionary, Language, TranslationKey } from "./i18n-en";
 
 export const dictionaries: Record<Language, Dictionary> = {
   lo: {
-    tagline: "ຫວຽດນາມສູ່ລາວ ເຊື່ອມຕໍ່ກັນໄດ້ດີກວ່າ",
-    announcement: "ຄັດສັນຈາກຫວຽດນາມ ເພື່ອບົດໃໝ່ຕໍ່ໄປຂອງທ່ານ",
-    products: "ເສື້ອຜ້າ",
+    tagline: "ຄູ່ຄິດເລື່ອງຊື້ຂາຍ ໄປຕໍ່ໄດ້ທຸກເສັ້ນທາງ",
+    announcement: "MarketMate · ຈັດຫາສິນຄ້າ ຂາຍປີກ–ສົ່ງ ຫວຽດນາມ–ລາວ",
+    products: "ສິນຄ້າ",
+    travelNav: "ການເດີນທາງ",
     packages: "ບໍລິການຈັດຫາສິນຄ້າ",
     shipping: "ການຂົນສົ່ງ",
     tracking: "ຕິດຕາມຄຳສັ່ງຊື້",
@@ -19,13 +20,39 @@ export const dictionaries: Record<Language, Dictionary> = {
     cart: "ກະຕ່າຂອງທ່ານ",
     chat: "ລົມກັນ",
     language: "ພາສາ",
-    heroEyebrow: "ຄູ່ເຊື່ອມຕໍ່ແຟຊັນ ຫວຽດນາມ–ລາວ ຂອງທ່ານ",
-    heroTitle: "ແຟຊັນດີໆ.\nໃກ້ທ່ານກວ່າເກົ່າ.",
+    heroEyebrow: "MARKETMATE · ຊື້ຂາຍ ແລະ ຈັດຫາສິນຄ້າ",
+    heroTitle: "ຊື້ຂາຍໃກ້ກວ່າ\nໄປໄກດ້ວຍກັນ",
     heroSubtitle:
-      "ຈັດຫາເສື້ອຜ້າໂດຍກົງຈາກຫວຽດນາມມາລາວ. ເລືອກຊື້ສິນຄ້າແຟຊັນພ້ອມສົ່ງແບບຂາຍສົ່ງ ແລະຂາຍຍ່ອຍ ຫຼືສ້າງແບຣນຂອງທ່ານເອງ.",
+      "ເລືອກຊື້ເສື້ອຜ້າປີກ ຫຼື ຂາຍສົ່ງ ພ້ອມບໍລິການຈັດຫາສິນຄ້າຈາກຫວຽດນາມສູ່ລາວ. ເຊື່ອມຕໍ່ຮ້ານຄ້າ ແລະເຕີບໂຕໄປພ້ອມຄູ່ຄິດຂອງທ່ານ.",
     shopNow: "ເລືອກຊົມສິນຄ້າ",
     exploreServices: "ເບິ່ງບໍລິການຈັດຫາສິນຄ້າ",
-    heroNote: "ຈາກສິນຄ້າຊິ້ນທຳອິດ ສູ່ທຸລະກິດໃຫຍ່ກ້າວຕໍ່ໄປຂອງທ່ານ",
+    servicesEyebrow: "ຊື້ສິນຄ້າ ແລະ ຈັດຫາ",
+    servicesTitle: "ສອງວິທີເລືອກໃຊ້ MarketMate",
+    servicesSubtitle:
+      "ເລືອກຊື້ເສື້ອຜ້າ ຫຼື ເລືອກບໍລິການຈັດຫາທີ່ເໝາະກັບທຸລະກິດຂອງທ່ານ.",
+    serviceShopTitle: "MarketMate Shop",
+    serviceShopDesc:
+      "ເລືອກຊື້ເສື້ອຜ້າຕາມຄາຕາລັອກປັດຈຸບັນ ມີລາຄາຂາຍຍ່ອຍແລະຂາຍສົ່ງ.",
+    serviceAgencyTitle: "MarketMate Agency",
+    serviceAgencyDesc:
+      "ຂໍຄຳແນະນຳເລື່ອງຈັດຫາສິນຄ້າ ແລະສຳຫຼວດຕົວເລືອກຜູ້ສະໜອງສຳລັບທຸລະກິດ.",
+    serviceExplore: "ເບິ່ງບໍລິການ",
+    futureEyebrow: "ກຳລັງຢູ່ໃນແຜນ",
+    futureTitle: "MarketMate Travel",
+    futureSubtitle:
+      "ກຳລັງວາງແຜນບໍລິການເດີນທາງໃນອະນາຄົດ ຄຽງຄູ່ກັບການຊື້ຂາຍແລະຈັດຫາສິນຄ້າ.",
+    futureStatus: "ກຳລັງວາງແຜນ · ຍັງບໍ່ເປີດຈອງ",
+    futureBus: "ປີ້ລົດເມ",
+    futureTrain: "ປີ້ລົດໄຟ",
+    futureFlight: "ປີ້ຍົນ",
+    futureHotel: "ໂຮງແຮມ",
+    futureBusDesc: "ບໍລິການປີ້ລົດເມທີ່ວາງແຜນໄວ້; ຍັງບໍ່ເປີດຈອງ.",
+    futureTrainDesc: "ບໍລິການປີ້ລົດໄຟທີ່ວາງແຜນໄວ້; ຍັງບໍ່ເປີດຈອງ.",
+    futureFlightDesc: "ບໍລິການປີ້ຍົນທີ່ວາງແຜນໄວ້; ຍັງບໍ່ເປີດຈອງ.",
+    futureHotelDesc: "ບໍລິການໂຮງແຮມທີ່ວາງແຜນໄວ້; ຍັງບໍ່ເປີດຈອງ.",
+    futureNotice:
+      "ທັງໝົດແມ່ນແຜນບໍລິການໃນອະນາຄົດ ແລະຍັງບໍ່ເປີດຈອງ; ຕອນນີ້ບໍ່ມີການຈອງ ຫຼືຊຳລະຄ່າປີ້ເດີນທາງ ຫຼືຄ່າໂຮງແຮມ.",
+    heroNote: "ຈາກການຊື້ຄັ້ງທຳອິດ ສູ່ໂອກາດຕໍ່ໄປຂອງທ່ານ",
     retailWholesale: "ຂາຍຍ່ອຍ ແລະ ຂາຍສົ່ງ",
     directSourcing: "ຈັດຫາໂດຍກົງ",
     crossBorder: "ຂົນສົ່ງຂ້າມປະເທດ",
@@ -192,14 +219,14 @@ export const dictionaries: Record<Language, Dictionary> = {
     current: "ສະຖານະປັດຈຸບັນ",
     pending: "ຂັ້ນຕອນຕໍ່ໄປ",
     trackingHelper: "ເລືອກລະຫັດຕົວຢ່າງຂ້າງເທິງ ຫຼືປ້ອນເລກຕິດຕາມຂອງທ່ານ.",
-    footerTitle: "ແຟຊັນດີ ເດີນທາງໄດ້ດີ",
+    footerTitle: "MarketMate ຄູ່ຄິດຊື້ຂາຍ ໄປຕໍ່ໄດ້ທຸກເສັ້ນທາງ",
     footerDescription:
-      "ຄູ່ຄິດໃນການຈັດຫາເສື້ອຜ້າ ພ້ອມຮ້ານຂາຍສົ່ງແລະຂາຍຍ່ອຍ ເຊື່ອມຫວຽດນາມກັບລາວ.",
-    footerLinks: "ເລືອກຊົມ LoomLink",
+      "ຮ້ານຂາຍຍ່ອຍແລະຂາຍສົ່ງ ພ້ອມບໍລິການຈັດຫາສິນຄ້າ ແມ່ນຫົວໃຈຂອງ MarketMate. ບໍລິການລົດເມ, ລົດໄຟ, ປີ້ຍົນ ແລະໂຮງແຮມແມ່ນແຜນໃນອະນາຄົດ ແລະຍັງບໍ່ເປີດຈອງ ຫຼືຮັບຊຳລະ.",
+    footerLinks: "ເລືອກຊົມ MarketMate",
     footerContact: "ມາເຮັດໃຫ້ເປັນຈິງນຳກັນ",
     footerContactDesc:
-      "ກຳລັງວາງແຜນຄອລເລັກຊັນ ຫຼືເລີ່ມສ້າງແບຣນບໍ? ທີມງານພ້ອມຄຸຍກັບທ່ານ.",
-    footerCopyright: "LoomLink. ແບຣນຕົວຢ່າງ · ຮ້ານຄ້າສາທິດ.",
+      "ກຳລັງຊອກຫາສິນຄ້າປີກ, ຂາຍສົ່ງ ຫຼືບໍລິການຈັດຫາບໍ? ຕິດຕໍ່ທີມງານໄດ້. ບໍລິການລົດເມ, ລົດໄຟ, ປີ້ຍົນ ແລະໂຮງແຮມຍັງເປັນແຜນ ແລະບໍ່ເປີດຈອງ ຫຼືຮັບຊຳລະ.",
+    footerCopyright: "© MarketMate",
     currencyNotice:
       "ບໍລິການ: THB · ເສື້ອຜ້າ: LAK · ລາຄາຂົນສົ່ງ: VND (ຊຳລະເປັນ LAK). ສະກຸນເງິນແຕ່ລະປະເພດຈະຄິດແຍກກັນ.",
     emptyCart: "ສິນຄ້າຊິ້ນໂປດຊິ້ນຕໍ່ໄປກຳລັງລໍຖ້າທ່ານຢູ່",
@@ -218,22 +245,22 @@ export const dictionaries: Record<Language, Dictionary> = {
     sendWhatsApp: "ເປີດ WhatsApp",
     demoWhatsApp:
       "ຍັງບໍ່ໄດ້ຕັ້ງເບີ WhatsApp. ນີ້ແມ່ນຕົວຢ່າງ: ທ່ານສາມາດສຳເນົາຂໍ້ຄວາມໄດ້ ແຕ່ຈະສົ່ງບໍ່ໄດ້ຈົນກວ່າຈະເພີ່ມເບີທຸລະກິດ.",
-    contactTitle: "ຕິດຕໍ່ LoomLink",
+    contactTitle: "ຕິດຕໍ່ MarketMate",
     contactDesc:
       "ບອກພວກເຮົາວ່າທ່ານກຳລັງຊອກຫາຫຍັງ ແລ້ວພວກເຮົາຈະຊ່ວຍຫາທາງໄປຕໍ່ໃຫ້ທ່ານ.",
     contactMessage:
-      "ສະບາຍດີ LoomLink! ຂ້ອຍສົນໃຈການຈັດຫາເສື້ອຜ້າຈາກຫວຽດນາມມາລາວ. ກະລຸນາສົ່ງລາຍລະອຽດເພີ່ມເຕີມໃຫ້ແດ່.",
+      "ສະບາຍດີ MarketMate! ຂ້ອຍສົນໃຈການຈັດຫາເສື້ອຜ້າຈາກຫວຽດນາມມາລາວ. ກະລຸນາສົ່ງລາຍລະອຽດເພີ່ມເຕີມໃຫ້ແດ່.",
     bookingMessage:
-      "ສະບາຍດີ LoomLink! ຂ້ອຍຕ້ອງການຈອງ: {package}. ລາຄາຊຸດບໍລິການ: {price} THB. ກະລຸນາແຈ້ງວັນວ່າງແລະລາຍລະອຽດໃຫ້ແດ່.",
-    orderIntro: "ສະບາຍດີ LoomLink! ຂ້ອຍຕ້ອງການສັ່ງຊື້ເສື້ອຜ້າຕາມລາຍການນີ້:",
+      "ສະບາຍດີ MarketMate! ຂ້ອຍຕ້ອງການຈອງ: {package}. ລາຄາຊຸດບໍລິການ: {price} THB. ກະລຸນາແຈ້ງວັນວ່າງແລະລາຍລະອຽດໃຫ້ແດ່.",
+    orderIntro: "ສະບາຍດີ MarketMate! ຂ້ອຍຕ້ອງການສັ່ງຊື້ເສື້ອຜ້າຕາມລາຍການນີ້:",
     orderLine:
       "{name} | ຈຳນວນ: {quantity} ຊິ້ນ | {tier}: {price} LAK / ຊິ້ນ | ລວມຍ່ອຍ: {subtotal} LAK",
     orderTotal: "ລວມຄ່າເສື້ອຜ້າ: {total} LAK",
     orderEnd: "ກະລຸນາຢືນຢັນໄຊສ໌, ສີ, ສະຕັອກ ແລະຄ່າຂົນສົ່ງສຸດທ້າຍ.",
     shippingMessage:
-      "ສະບາຍດີ LoomLink! ກະລຸນາຢືນຢັນຄ່າຂົນສົ່ງຫວຽດນາມ–ລາວ ສຳລັບພັດສະດຸນ້ຳໜັກປະມານ {weight} kg. ລາຄາອ້າງອີງ: {rate}. ສະເໜີລາຄາເປັນ VND ແລະຊຳລະເປັນ LAK ຕາມອັດຕາແລກປ່ຽນປະຈຳວັນ.",
+      "ສະບາຍດີ MarketMate! ກະລຸນາຢືນຢັນຄ່າຂົນສົ່ງຫວຽດນາມ–ລາວ ສຳລັບພັດສະດຸນ້ຳໜັກປະມານ {weight} kg. ລາຄາອ້າງອີງ: {rate}. ສະເໜີລາຄາເປັນ VND ແລະຊຳລະເປັນ LAK ຕາມອັດຕາແລກປ່ຽນປະຈຳວັນ.",
     trackingMessage:
-      "ສະບາຍດີ LoomLink! ກະລຸນາຊ່ວຍຕິດຕາມຄຳສັ່ງຊື້ {id} ຂອງຂ້ອຍ ຈາກຫວຽດນາມ → ລາວ.",
+      "ສະບາຍດີ MarketMate! ກະລຸນາຊ່ວຍຕິດຕາມຄຳສັ່ງຊື້ {id} ຂອງຂ້ອຍ ຈາກຫວຽດນາມ → ລາວ.",
     cartCount: "ລາຍການໃນກະຕ່າ",
     increase: "ເພີ່ມຈຳນວນ",
     decrease: "ຫຼຸດຈຳນວນ",
@@ -246,9 +273,10 @@ export const dictionaries: Record<Language, Dictionary> = {
     sizes: "ໄຊສ໌: S–XL · ກະລຸນາຢືນຢັນສະຕັອກ",
   },
   th: {
-    tagline: "เวียดนามถึงลาว เชื่อมต่อกันได้ดียิ่งขึ้น",
-    announcement: "คัดสรรจากเวียดนาม เพื่อบทต่อไปของคุณ",
-    products: "เสื้อผ้า",
+    tagline: "คู่คิดเรื่องซื้อขาย ไปต่อได้ทุกเส้นทาง",
+    announcement: "MarketMate · จัดหาสินค้า ขายปลีก–ส่ง เวียดนาม–ลาว",
+    products: "สินค้า",
+    travelNav: "การเดินทาง",
     packages: "บริการจัดหาสินค้า",
     shipping: "การจัดส่ง",
     tracking: "ติดตามคำสั่งซื้อ",
@@ -257,13 +285,39 @@ export const dictionaries: Record<Language, Dictionary> = {
     cart: "ตะกร้าของคุณ",
     chat: "พูดคุยกับเรา",
     language: "ภาษา",
-    heroEyebrow: "จุดเชื่อมต่อแฟชั่นเวียดนาม–ลาวของคุณ",
-    heroTitle: "แฟชั่นดี ๆ\nใกล้คุณยิ่งกว่าเดิม",
+    heroEyebrow: "MARKETMATE · ซื้อขายและจัดหาสินค้า",
+    heroTitle: "ซื้อขายได้ใกล้กว่า\nไปได้ไกลด้วยกัน",
     heroSubtitle:
-      "จัดหาเสื้อผ้าส่งตรงจากเวียดนามถึงลาว เลือกช้อปแฟชั่นพร้อมส่งทั้งปลีกและส่ง หรือสร้างแบรนด์ของคุณเอง",
+      "เลือกซื้อเสื้อผ้าปลีกหรือขายส่ง พร้อมบริการจัดหาสินค้าจากเวียดนามถึงลาว เชื่อมต่อร้านค้าและต่อยอดธุรกิจ โดยมีคู่คิดคอยดูแล",
     shopNow: "เลือกชมคอลเลกชัน",
     exploreServices: "ดูบริการจัดหาสินค้า",
-    heroNote: "จากชิ้นแรกของคุณ สู่ธุรกิจที่เติบโตไปอีกขั้น",
+    servicesEyebrow: "เลือกซื้อและจัดหาสินค้า",
+    servicesTitle: "สองบริการจาก MarketMate",
+    servicesSubtitle:
+      "เลือกช้อปเสื้อผ้าจากร้านของเรา หรือเลือกบริการจัดหาที่เหมาะกับธุรกิจของคุณ",
+    serviceShopTitle: "MarketMate Shop",
+    serviceShopDesc:
+      "เลือกซื้อเสื้อผ้าจากแคตตาล็อกปัจจุบัน ทั้งราคาปลีกและราคาส่ง",
+    serviceAgencyTitle: "MarketMate Agency",
+    serviceAgencyDesc:
+      "สำรวจบริการจัดหาสินค้าและตัวเลือกซัพพลายเออร์สำหรับธุรกิจของคุณ",
+    serviceExplore: "ดูบริการ",
+    futureEyebrow: "บริการที่วางแผนไว้",
+    futureTitle: "MarketMate Travel",
+    futureSubtitle:
+      "บริการเดินทางที่วางแผนไว้สำหรับอนาคต ควบคู่กับบริการซื้อขายและจัดหาสินค้า",
+    futureStatus: "อยู่ระหว่างวางแผน · ยังไม่เปิดจอง",
+    futureBus: "ตั๋วรถบัส",
+    futureTrain: "ตั๋วรถไฟ",
+    futureFlight: "ตั๋วเครื่องบิน",
+    futureHotel: "โรงแรม",
+    futureBusDesc: "บริการตั๋วรถบัสอยู่ในแผน ยังไม่เปิดให้จอง",
+    futureTrainDesc: "บริการตั๋วรถไฟอยู่ในแผน ยังไม่เปิดให้จอง",
+    futureFlightDesc: "บริการตั๋วเครื่องบินอยู่ในแผน ยังไม่เปิดให้จอง",
+    futureHotelDesc: "บริการโรงแรมอยู่ในแผน ยังไม่เปิดให้จอง",
+    futureNotice:
+      "บริการเหล่านี้เป็นเพียงแผนในอนาคตและยังไม่เปิดให้จอง ขณะนี้ยังไม่มีบริการจองหรือชำระเงินสำหรับตั๋วเดินทางและโรงแรม",
+    heroNote: "จากการซื้อครั้งแรก สู่โอกาสครั้งต่อไปของคุณ",
     retailWholesale: "ขายปลีกและขายส่ง",
     directSourcing: "จัดหาโดยตรง",
     crossBorder: "จัดส่งข้ามพรมแดน",
@@ -434,14 +488,14 @@ export const dictionaries: Record<Language, Dictionary> = {
     current: "สถานะปัจจุบัน",
     pending: "ขั้นตอนถัดไป",
     trackingHelper: "เลือกรหัสตัวอย่างด้านบนหรือกรอกรหัสติดตามของคุณ",
-    footerTitle: "แฟชั่นดี เดินทางได้ไกล",
+    footerTitle: "MarketMate คู่คิดเรื่องซื้อขาย ไปต่อได้ทุกเส้นทาง",
     footerDescription:
-      "พาร์ตเนอร์จัดหาเสื้อผ้าและร้านขายส่ง–ขายปลีก เชื่อมเวียดนามกับลาว",
-    footerLinks: "เลือกชม LoomLink",
+      "ร้านค้าปลีกและขายส่งพร้อมบริการจัดหาสินค้าคือหัวใจของ MarketMate ส่วนบริการรถบัส รถไฟ ตั๋วเครื่องบิน และโรงแรมเป็นแผนในอนาคต ยังไม่เปิดให้จองหรือชำระเงิน",
+    footerLinks: "เลือกชม MarketMate",
     footerContact: "มาทำให้เกิดขึ้นจริงด้วยกัน",
     footerContactDesc:
-      "กำลังวางแผนคอลเลกชันหรือเริ่มต้นแบรนด์ใช่ไหม? ทีมงานของเราพร้อมคุยกับคุณ",
-    footerCopyright: "LoomLink แบรนด์ตัวอย่าง · ร้านค้าสาธิต",
+      "กำลังมองหาสินค้าปลีก สินค้าขายส่ง หรือบริการจัดหาอยู่ใช่ไหม ติดต่อทีมงานได้ ส่วนบริการรถบัส รถไฟ ตั๋วเครื่องบิน และโรงแรมยังเป็นแผนและไม่เปิดจองหรือชำระเงิน",
+    footerCopyright: "© MarketMate",
     currencyNotice:
       "บริการ: THB · เสื้อผ้า: LAK · ใบเสนอราคาจัดส่ง: VND (ชำระเป็น LAK) แยกสกุลเงินตามประเภท",
     emptyCart: "ไอเท็มชิ้นโปรดชิ้นต่อไปรอคุณอยู่",
@@ -460,21 +514,21 @@ export const dictionaries: Record<Language, Dictionary> = {
     sendWhatsApp: "เปิด WhatsApp",
     demoWhatsApp:
       "ยังไม่ได้ตั้งค่าเบอร์ WhatsApp นี่เป็นเพียงตัวอย่าง: คุณคัดลอกข้อความได้ แต่ยังส่งไม่ได้จนกว่าจะเพิ่มเบอร์ธุรกิจ",
-    contactTitle: "ติดต่อ LoomLink",
+    contactTitle: "ติดต่อ MarketMate",
     contactDesc: "บอกเราว่าคุณกำลังมองหาอะไร แล้วเราจะช่วยแนะนำขั้นตอนต่อไป",
     contactMessage:
-      "สวัสดี LoomLink! ฉันสนใจบริการจัดหาเสื้อผ้าจากเวียดนามถึงลาว รบกวนส่งรายละเอียดเพิ่มเติมให้ด้วย",
+      "สวัสดี MarketMate! ฉันสนใจบริการจัดหาเสื้อผ้าจากเวียดนามถึงลาว รบกวนส่งรายละเอียดเพิ่มเติมให้ด้วย",
     bookingMessage:
-      "สวัสดี LoomLink! ฉันต้องการจอง: {package} ราคาแพ็กเกจ: {price} THB รบกวนแจ้งวันที่ว่างและรายละเอียดให้ด้วย",
-    orderIntro: "สวัสดี LoomLink! ฉันต้องการสั่งซื้อเสื้อผ้าตามรายการนี้:",
+      "สวัสดี MarketMate! ฉันต้องการจอง: {package} ราคาแพ็กเกจ: {price} THB รบกวนแจ้งวันที่ว่างและรายละเอียดให้ด้วย",
+    orderIntro: "สวัสดี MarketMate! ฉันต้องการสั่งซื้อเสื้อผ้าตามรายการนี้:",
     orderLine:
       "{name} | จำนวน: {quantity} ชิ้น | {tier}: {price} LAK / ชิ้น | ยอดย่อย: {subtotal} LAK",
     orderTotal: "ยอดรวมค่าเสื้อผ้า: {total} LAK",
     orderEnd: "โปรดยืนยันไซซ์ สี สินค้าพร้อมจำหน่าย และค่าจัดส่งสุดท้าย",
     shippingMessage:
-      "สวัสดี LoomLink! รบกวนยืนยันค่าจัดส่งเวียดนาม–ลาว สำหรับพัสดุน้ำหนักประมาณ {weight} kg ราคาอ้างอิง: {rate} เสนอราคาเป็น VND ชำระเป็น LAK ตามอัตราแลกเปลี่ยนประจำวัน",
+      "สวัสดี MarketMate! รบกวนยืนยันค่าจัดส่งเวียดนาม–ลาว สำหรับพัสดุน้ำหนักประมาณ {weight} kg ราคาอ้างอิง: {rate} เสนอราคาเป็น VND ชำระเป็น LAK ตามอัตราแลกเปลี่ยนประจำวัน",
     trackingMessage:
-      "สวัสดี LoomLink! ช่วยติดตามคำสั่งซื้อ {id} ของฉันจากเวียดนาม → ลาวด้วย",
+      "สวัสดี MarketMate! ช่วยติดตามคำสั่งซื้อ {id} ของฉันจากเวียดนาม → ลาวด้วย",
     cartCount: "รายการในตะกร้า",
     increase: "เพิ่มจำนวน",
     decrease: "ลดจำนวน",
@@ -488,9 +542,10 @@ export const dictionaries: Record<Language, Dictionary> = {
   },
   en,
   vi: {
-    tagline: "Việt Nam đến Lào. Kết nối gần gũi hơn.",
-    announcement: "Tuyển chọn từ Việt Nam. Dành cho chặng đường mới của bạn.",
-    products: "Quần áo",
+    tagline: "Đồng hành mua bán. Cùng bạn đi xa hơn.",
+    announcement: "MarketMate · Tìm nguồn hàng, bán lẻ & bán sỉ Việt Nam–Lào",
+    products: "Sản phẩm",
+    travelNav: "Du lịch",
     packages: "Dịch vụ tìm nguồn hàng",
     shipping: "Vận chuyển",
     tracking: "Theo dõi đơn hàng",
@@ -499,14 +554,42 @@ export const dictionaries: Record<Language, Dictionary> = {
     cart: "Giỏ hàng",
     chat: "Trò chuyện",
     language: "Ngôn ngữ",
-    heroEyebrow: "CẦU NỐI THỜI TRANG VIỆT NAM–LÀO CỦA BẠN",
-    heroTitle: "Thời trang đẹp.\nGần bạn hơn.",
+    heroEyebrow: "MARKETMATE · MUA BÁN & TÌM NGUỒN HÀNG",
+    heroTitle: "Mua bán gần hơn.\nCùng nhau đi xa hơn.",
     heroSubtitle:
-      "Tìm nguồn quần áo trực tiếp từ Việt Nam đến Lào. Mua sắm thời trang sẵn hàng với giá sỉ và lẻ — hoặc xây dựng thương hiệu của riêng bạn.",
+      "Mua quần áo lẻ hoặc sỉ, kết nối với nhà cung cấp Việt Nam và phát triển kinh doanh tại Lào với người bạn đồng hành bên cạnh.",
     shopNow: "Khám phá bộ sưu tập",
     exploreServices: "Khám phá dịch vụ tìm nguồn hàng",
-    heroNote:
-      "Từ món hàng đầu tiên đến bước tiến lớn tiếp theo trong kinh doanh của bạn.",
+    servicesEyebrow: "MUA SẮM & TÌM NGUỒN HÀNG",
+    servicesTitle: "Hai cách đồng hành cùng MarketMate",
+    servicesSubtitle:
+      "Khám phá bộ sưu tập quần áo hoặc chọn dịch vụ tìm nguồn hàng phù hợp với công việc kinh doanh của bạn.",
+    serviceShopTitle: "MarketMate Shop",
+    serviceShopDesc:
+      "Mua quần áo trong danh mục hiện có với lựa chọn giá bán lẻ và bán sỉ.",
+    serviceAgencyTitle: "MarketMate Agency",
+    serviceAgencyDesc:
+      "Tìm hiểu dịch vụ tìm nguồn sản phẩm và các lựa chọn nhà cung cấp cho doanh nghiệp của bạn.",
+    serviceExplore: "Khám phá dịch vụ",
+    futureEyebrow: "ĐANG ĐƯỢC LÊN KẾ HOẠCH",
+    futureTitle: "MarketMate Travel",
+    futureSubtitle:
+      "Các dịch vụ du lịch được lên kế hoạch cho tương lai, bên cạnh hoạt động mua bán và tìm nguồn hàng.",
+    futureStatus: "Đang lên kế hoạch · Chưa mở đặt chỗ",
+    futureBus: "Vé xe khách",
+    futureTrain: "Vé tàu",
+    futureFlight: "Vé máy bay",
+    futureHotel: "Khách sạn",
+    futureBusDesc:
+      "Dịch vụ vé xe khách đang được lên kế hoạch; chưa mở đặt chỗ.",
+    futureTrainDesc: "Dịch vụ vé tàu đang được lên kế hoạch; chưa mở đặt chỗ.",
+    futureFlightDesc:
+      "Dịch vụ vé máy bay đang được lên kế hoạch; chưa mở đặt chỗ.",
+    futureHotelDesc:
+      "Dịch vụ khách sạn đang được lên kế hoạch; chưa mở đặt chỗ.",
+    futureNotice:
+      "Đây chỉ là các dịch vụ dự kiến trong tương lai và chưa mở đặt chỗ; hiện chưa thể đặt vé du lịch hoặc thanh toán vé hay khách sạn.",
+    heroNote: "Từ lần mua đầu tiên đến cơ hội tiếp theo của bạn.",
     retailWholesale: "BÁN LẺ & BÁN SỈ",
     directSourcing: "TÌM NGUỒN HÀNG TRỰC TIẾP",
     crossBorder: "GIAO HÀNG XUYÊN BIÊN GIỚI",
@@ -683,14 +766,15 @@ export const dictionaries: Record<Language, Dictionary> = {
     current: "Trạng thái hiện tại",
     pending: "Bước tiếp theo",
     trackingHelper: "Chọn mã mẫu ở trên hoặc nhập mã vận đơn của bạn.",
-    footerTitle: "Thời trang đẹp, hành trình thuận lợi.",
+    footerTitle:
+      "MarketMate: mua bán hôm nay, thêm nhiều hành trình phía trước",
     footerDescription:
-      "Đối tác tìm nguồn quần áo cùng cửa hàng bán sỉ và lẻ, kết nối Việt Nam với Lào.",
-    footerLinks: "Khám phá LoomLink",
+      "Cửa hàng bán lẻ, bán sỉ cùng dịch vụ tìm nguồn hàng là trọng tâm của MarketMate. Dịch vụ xe khách, tàu, vé máy bay và khách sạn được lên kế hoạch cho tương lai, hiện chưa mở đặt chỗ hoặc thanh toán.",
+    footerLinks: "Khám phá MarketMate",
     footerContact: "Cùng biến ý tưởng thành hiện thực",
     footerContactDesc:
-      "Bạn đang lên kế hoạch cho bộ sưu tập hay bắt đầu xây dựng thương hiệu? Đội ngũ của chúng tôi luôn sẵn sàng trò chuyện.",
-    footerCopyright: "LoomLink. Thương hiệu mẫu · cửa hàng minh họa.",
+      "Bạn đang tìm hàng bán lẻ, bán sỉ hay dịch vụ tìm nguồn hàng? Hãy liên hệ đội ngũ của chúng tôi. Dịch vụ xe khách, tàu, vé máy bay và khách sạn là kế hoạch tương lai, chưa mở đặt chỗ hoặc thanh toán.",
+    footerCopyright: "© MarketMate",
     currencyNotice:
       "Dịch vụ: THB · Quần áo: LAK · Báo giá vận chuyển: VND (thanh toán bằng LAK). Các loại tiền tệ được tính riêng.",
     emptyCart: "Món đồ yêu thích tiếp theo đang chờ bạn.",
@@ -711,23 +795,24 @@ export const dictionaries: Record<Language, Dictionary> = {
     sendWhatsApp: "Mở WhatsApp",
     demoWhatsApp:
       "Số WhatsApp chưa được cấu hình. Đây là bản minh họa: bạn có thể sao chép tin nhắn, nhưng chưa thể gửi cho đến khi thêm số điện thoại doanh nghiệp.",
-    contactTitle: "Kết nối với LoomLink",
+    contactTitle: "Kết nối với MarketMate",
     contactDesc:
       "Hãy cho chúng tôi biết bạn đang tìm gì, chúng tôi sẽ giúp bạn xác định bước tiếp theo.",
     contactMessage:
-      "Xin chào LoomLink! Tôi quan tâm đến dịch vụ tìm nguồn quần áo từ Việt Nam sang Lào. Vui lòng gửi thêm thông tin cho tôi.",
+      "Xin chào MarketMate! Tôi quan tâm đến dịch vụ tìm nguồn quần áo từ Việt Nam sang Lào. Vui lòng gửi thêm thông tin cho tôi.",
     bookingMessage:
-      "Xin chào LoomLink! Tôi muốn đặt: {package}. Giá gói dịch vụ: {price} THB. Vui lòng cho tôi biết lịch còn trống và thông tin chi tiết.",
-    orderIntro: "Xin chào LoomLink! Tôi muốn đặt mua các sản phẩm quần áo sau:",
+      "Xin chào MarketMate! Tôi muốn đặt: {package}. Giá gói dịch vụ: {price} THB. Vui lòng cho tôi biết lịch còn trống và thông tin chi tiết.",
+    orderIntro:
+      "Xin chào MarketMate! Tôi muốn đặt mua các sản phẩm quần áo sau:",
     orderLine:
       "{name} | Số lượng: {quantity} sản phẩm | {tier}: {price} LAK / sản phẩm | Tạm tính: {subtotal} LAK",
     orderTotal: "Tổng tiền quần áo: {total} LAK",
     orderEnd:
       "Vui lòng xác nhận kích cỡ, màu sắc, tình trạng hàng và phí vận chuyển cuối cùng.",
     shippingMessage:
-      "Xin chào LoomLink! Vui lòng xác nhận phí vận chuyển Việt Nam–Lào cho kiện hàng nặng khoảng {weight} kg. Mức phí tham khảo: {rate}. Báo giá bằng VND, thanh toán bằng LAK theo tỷ giá hằng ngày.",
+      "Xin chào MarketMate! Vui lòng xác nhận phí vận chuyển Việt Nam–Lào cho kiện hàng nặng khoảng {weight} kg. Mức phí tham khảo: {rate}. Báo giá bằng VND, thanh toán bằng LAK theo tỷ giá hằng ngày.",
     trackingMessage:
-      "Xin chào LoomLink! Vui lòng giúp tôi theo dõi đơn hàng {id}, từ Việt Nam → Lào.",
+      "Xin chào MarketMate! Vui lòng giúp tôi theo dõi đơn hàng {id}, từ Việt Nam → Lào.",
     cartCount: "Sản phẩm trong giỏ",
     increase: "Tăng số lượng",
     decrease: "Giảm số lượng",

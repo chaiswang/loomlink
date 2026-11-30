@@ -1,7 +1,7 @@
 import type { ExpoConfig } from "expo/config";
 
 const config: ExpoConfig = {
-  name: "LoomLink Preview",
+  name: "MarketMate Preview",
   slug: "loomlink-android-preview",
   scheme: "loomlink-preview",
   version: "1.0.0",

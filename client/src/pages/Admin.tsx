@@ -52,7 +52,7 @@ export default function Admin() {
   });
   useEffect(() => {
     const oldTitle = document.title;
-    document.title = "Store Admin | LoomLink";
+    document.title = "Store Admin | MarketMate";
     const existing = document.querySelector('meta[name="robots"]');
     const oldRobots = existing?.getAttribute("content");
     const robots = existing || document.createElement("meta");
@@ -129,7 +129,7 @@ export default function Admin() {
     <div className="admin-app">
       <header className="admin-header">
         <div className="wrap">
-          <a href="/" aria-label="LoomLink">
+          <a href="/" aria-label="MarketMate">
             <Brand />
           </a>
           <div>
@@ -164,7 +164,7 @@ export default function Admin() {
         <div className="admin-title">
           <p className="eyebrow">
             <ShieldCheck size={14} />
-            LOOMLINK ADMIN
+            MARKETMATE ADMIN
           </p>
           <h1>{t("title")}</h1>
           <p>{t("subtitle")}</p>

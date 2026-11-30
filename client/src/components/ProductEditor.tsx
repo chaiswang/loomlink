@@ -224,7 +224,7 @@ export default function ProductEditor({
     <form className="admin-editor admin-panel" onSubmit={save} noValidate>
       <div className="admin-panel-heading">
         <div>
-          <p className="eyebrow">LOOMLINK / {t("edit")}</p>
+          <p className="eyebrow">MARKETMATE / {t("edit")}</p>
           <h2>{product ? product.names[language] : t("newTitle")}</h2>
         </div>
         <span className={`admin-status ${form.published ? "visible" : ""}`}>

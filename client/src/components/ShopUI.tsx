@@ -3,6 +3,7 @@ import { Globe2, X, Plus, Minus, ArrowUpRight } from "lucide-react";
 import { type ReactNode } from "react";
 import { useLanguage } from "../contexts/LanguageContext";
 import { languageOptions } from "@shared/i18n";
+import { BRAND_MARK, BRAND_NAME } from "@shared/brand";
 import {
   normalizeQuantity,
   type Product,
@@ -31,21 +32,30 @@ export function LanguageSwitcher() {
     </div>
   );
 }
+export function BrandMark() {
+  return (
+    <img
+      className="brand-mark marketmate-mark"
+      src={BRAND_MARK}
+      alt=""
+      width={40}
+      height={40}
+      aria-hidden="true"
+    />
+  );
+}
 export function Brand({ inverse = false }: { inverse?: boolean }) {
   const { t } = useLanguage();
   return (
     <a
       href="#"
       className={`brand ${inverse ? "brand-inverse" : ""}`}
-      aria-label={`LoomLink ${t("home")}`}
+      aria-label={`${BRAND_NAME} ${t("home")}`}
     >
-      <span className="brand-mark" aria-hidden="true">
-        <i />
-        <i />
-      </span>
-      <span>
-        loom<span className="brand-link">link</span>
-        <sup>®</sup>
+      <BrandMark />
+      <span className="marketmate-wordmark">
+        market<span className="brand-mate">mate</span>
+        <span className="brand-wordmark-dot">.</span>
       </span>
     </a>
   );

@@ -1,4 +1,4 @@
-# LoomLink — TODO
+# MarketMate — TODO
 
 ## Brand, navigation, and responsive experience
 
@@ -143,3 +143,14 @@ Checkout's explicit report CTA preserves the order reference and in-memory/sessi
 `pnpm check`, all 18 files / 125 tests, production build, Prettier and `git diff --check` passed. New mocked/SSR regressions cover direct CTA visibility for all payment states, rejected receipt content without pending/verified claims, interval stop conditions, four-language customer/Admin strings and existing retry/encryption/auth/state regressions. Read-only HTTP returned 200 for health/database and the page manifest and 401 for the unauthenticated slip endpoint. The focused independent read-only review confirmed checkout-to-upload wiring, rejected-to-reported transitions, private image access and verified-only fulfillment, with no confirmed blocker or recommended fix.
 
 No browser or real customer/Staff session, actual slip upload/view, database write, migration, role change or publication was performed. The live file-round-trip limitation documented above remains. The standalone GitHub Pages index and dependencies are untouched; `publishing.auto_publish` stays false. Customer notification here means an in-website status message, not email, push or external messaging.
+
+## รีแบรนด์ MarketMate — 30 พฤศจิกายน 2026
+
+- [x] เปลี่ยนชื่อที่ผู้ใช้เห็นเป็น MarketMate ออกแบบชื่อ ฟอนต์ โลโก้ และสีใหม่ให้เหมาะกับเอเจนซี่และการขายสินค้า และรองรับการขยายไปบริการเดินทางโดยไม่ใส่เครื่องหมายจดทะเบียนที่ไม่มีข้อมูลยืนยัน
+- [x] คงจุดประสงค์เดิม Agency และขายของ พร้อมตะกร้า ออร์เดอร์ แจ้งโอน/อัปโหลดสลิป ติดตามสถานะ และสิทธิ์ Admin/Staff เดิมโดยไม่เปลี่ยนฐานข้อมูลหรือรหัสออร์เดอร์
+- [x] แสดงเป้าหมายอนาคตทั้งจองตั๋วรถบัส รถไฟ เครื่องบิน และโรงแรม เป็นหมวดบริการที่เตรียมพัฒนาอย่างชัดเจน ไม่สร้างภาพว่ารับจองหรือรับชำระได้แล้ว และมีข้อความครบลาว ไทย อังกฤษ เวียดนาม
+- [x] อัปเดต metadata เอกสาร และ HTML demo ที่อัปโหลดไปโฮสต์ได้ให้เป็นชื่อ MarketMate โดยยังเตือนข้อจำกัด Backend ของ static HTML
+- [ ] ตรวจ types/tests/build และบันทึกการแก้โค้ดขึ้น GitHub เดิมตามคำสั่ง โดยไม่เปลี่ยนชื่อ repository ไม่ตั้งค่าโดเมน/SSL และไม่สั่ง Publish
+
+
+หลักฐาน HTML demo: สร้าง `index.html` แบบไฟล์เดียว โดยฝังโลโก้ MarketMate รูปตัวอย่าง 8 รายการและฟอนต์ 10 ไฟล์ไว้ภายใน; คำขอเขียนข้อมูลใน static demo ถูกปฏิเสธด้วย HTTP 503 และ Admin แสดงคำอธิบายว่าไม่มี Backend. ซิงก์ snapshot เดียวกันให้ Android WebView; หมวดเดินทางยังแสดงเป็นแผนในอนาคตเท่านั้น. `pnpm check`, 129 tests, production build และ `git diff --check` ผ่าน.

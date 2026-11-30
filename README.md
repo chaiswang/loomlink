@@ -1,6 +1,8 @@
-# LoomLink — Vietnam to Laos Fashion
+# MarketMate — Vietnam–Laos Agency & Commerce
 
 React / Express / tRPC / Drizzle starter, adapted from the Sandbox web-db-user template.
+
+MarketMate combines sourcing-agency services with retail and wholesale clothing commerce. Bus, train, flight and hotel services are planned for the future and are not currently bookable.
 
 - `pnpm dev`: development server; honors `PORT` (default 3000).
 - `pnpm build` / `pnpm start`: build and serve `dist/index.js` and `dist/public/`.
@@ -27,4 +29,6 @@ The full React/Express app supports persistent website orders, customer transfer
 
 Product prices are snapshotted and recalculated on the server in LAK. Shipping is quoted separately. A transfer report is **not a confirmed payment**. There is no POS, online payment gateway, external bot, or carrier connection in this workflow.
 
-The repository-root `index.html` is a standalone GitHub Pages demo. It does not run Express, authenticate Admin/Staff, or access MySQL. Use the full application for these backend functions. Tests use isolated mocks and must never create test orders in the shared managed database.
+The repository-root `index.html` is a standalone GitHub Pages demo containing sample catalog/tracking data. It does not run Express, authenticate Admin/Staff, access MySQL, create orders, report transfer slips, or save product/order changes. Use the connected full application for those backend functions. Tests use isolated mocks and must never create test orders in the shared managed database.
+
+After the parent frontend build is ready, set `MARKETMATE_ASSET_ORIGIN` to the actual HTTP(S) origin that can serve the existing `/manus-storage/` sample images, then run `pnpm build:static && python3 scripts/export-static-demo.py --asset-origin "$MARKETMATE_ASSET_ORIGIN"`. The exporter does not guess or persist the origin. The script writes only the root `index.html`; it does not deploy the file.

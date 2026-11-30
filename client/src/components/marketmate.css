@@ -1,0 +1,221 @@
+.marketmate-services {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  padding-block: 42px 48px;
+}
+.services-intro {
+  flex: 0 1 31%;
+}
+.services-intro h2 {
+  font-size: 25px;
+  letter-spacing: -0.7px;
+  margin-block: 9px;
+}
+.services-intro > p:last-child {
+  font-size: 12px;
+  color: #697b76;
+  line-height: 1.85;
+}
+.service-entry-points {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  min-width: 0;
+}
+.service-entry {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  border: 1px solid #dce8e1;
+  border-radius: 14px;
+  padding: 23px 18px;
+  background: #fcfdf9;
+  transition:
+    border-color 0.2s,
+    transform 0.2s;
+  min-width: 0;
+}
+.service-entry:hover {
+  border-color: var(--navy);
+  transform: translateY(-3px);
+}
+.service-entry-icon {
+  flex-shrink: 0;
+  color: var(--navy);
+  background: #e8f1eb;
+  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.service-entry small {
+  color: #69847b;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+}
+.service-entry h3 {
+  font-size: 16px;
+  color: var(--navy);
+  margin-block: 7px;
+  line-height: 1.55;
+}
+.service-entry p {
+  font-size: 11px;
+  color: #74817b;
+  line-height: 1.85;
+}
+.service-entry-arrow {
+  color: var(--orange);
+  margin-left: auto;
+}
+.marketmate-travel {
+  background: #f0f4ee;
+  border-block: 1px solid #e1e8dd;
+}
+.travel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+}
+.travel-heading h2 {
+  margin-top: 12px;
+}
+.travel-heading .eyebrow {
+  color: var(--navy);
+}
+.travel-heading .section-subtitle {
+  max-width: 660px;
+  color: #65756e;
+}
+.future-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #d9e4d7;
+  border-radius: 30px;
+  padding: 9px 14px;
+  font-size: 11px;
+  color: #547064;
+  flex-shrink: 0;
+}
+.future-status > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 100%;
+  background: var(--orange);
+}
+.future-services {
+  display: flex;
+  gap: 26px;
+  margin-top: 35px;
+}
+.future-service {
+  flex: 1;
+  min-width: 0;
+  border-top: 1px solid #cbd9ce;
+  padding-top: 22px;
+}
+.future-service-top {
+  color: var(--navy);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.future-service-top span {
+  color: #7c9182;
+  font-size: 11px;
+  font-family: "Plus Jakarta Sans", sans-serif;
+}
+.future-service h3 {
+  color: var(--navy);
+  font-size: 17px;
+  margin-top: 18px;
+  line-height: 1.6;
+}
+.future-service p {
+  color: #687c70;
+  font-size: 12px;
+  line-height: 1.9;
+  margin-top: 6px;
+}
+.future-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 11px;
+  color: #596e61;
+  background: #ffffffa8;
+  border-radius: 9px;
+  padding: 15px 18px;
+  line-height: 1.9;
+  margin-top: 30px;
+}
+.future-notice svg {
+  margin-top: 3px;
+}
+@media (max-width: 1050px) {
+  .marketmate-services {
+    flex-direction: column;
+    gap: 23px;
+    align-items: stretch;
+  }
+  .services-intro {
+    flex: 1;
+  }
+}
+@media (max-width: 650px) {
+  .marketmate-services {
+    padding-block: 30px;
+    gap: 21px;
+  }
+  .service-entry-points {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .service-entry {
+    padding: 20px 17px;
+  }
+  .service-entry h3 {
+    font-size: 17px;
+  }
+  .service-entry p {
+    font-size: 12px;
+  }
+  .travel-heading {
+    flex-direction: column;
+    gap: 18px;
+  }
+  .future-services {
+    flex-wrap: wrap;
+    gap: 25px 20px;
+  }
+  .future-service {
+    flex: 1 1 calc(50% - 20px);
+  }
+  .future-service h3 {
+    font-size: 16px;
+  }
+  .future-service p {
+    font-size: 11px;
+  }
+  .future-notice {
+    padding: 13px;
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .service-entry {
+    transition: none;
+  }
+  .service-entry:hover {
+    transform: none;
+  }
+}

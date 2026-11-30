@@ -1,6 +1,6 @@
 {
   "routes": [
-    { "path": "/", "title": "LoomLink — Vietnam to Laos Fashion" },
-    { "path": "/admin", "title": "LoomLink — Orders, Products and Staff" }
+    { "path": "/", "title": "MarketMate — Vietnam–Laos Agency and Commerce" },
+    { "path": "/admin", "title": "MarketMate — Orders, Products and Staff" }
   ]
 }

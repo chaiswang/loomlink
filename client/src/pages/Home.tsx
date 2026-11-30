@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { useLanguage } from "../contexts/LanguageContext";
 import {
   Brand,
+  BrandMark,
   LanguageSwitcher,
   Modal,
   QuantitySelector,
@@ -35,6 +36,10 @@ import PackageFinder from "../components/PackageFinder";
 import { Shipping } from "../components/ShippingTracking";
 import OrderCheckout from "../components/OrderCheckout";
 import OrderTracking from "../components/OrderTracking";
+import {
+  MarketMateServices,
+  MarketMateTravel,
+} from "../components/MarketMateServices";
 import "../components/orders.css";
 import { adminText } from "../lib/adminText";
 import {
@@ -62,7 +67,9 @@ export type ContactIntent =
   | { kind: "shipping"; weight: number; rate: number | null }
   | { kind: "tracking"; id: string };
 
-export default function Home() {
+export default function Home({
+  onUnavailableAction,
+}: { onUnavailableAction?: () => void } = {}) {
   const { t, language } = useLanguage();
   const [search, setSearch] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
@@ -183,6 +190,10 @@ export default function Home() {
   const waUrl = whatsAppUrl(message);
   const checkout = () => {
     setCartOpen(false);
+    if (onUnavailableAction) {
+      onUnavailableAction();
+      return;
+    }
     setCheckoutOpen(true);
   };
   const startContact = (value: ContactIntent) => {
@@ -285,6 +296,7 @@ export default function Home() {
             <a href="#packages">{t("packages")}</a>
             <a href="#shipping">{t("shipping")}</a>
             <a href="#tracking">{t("tracking")}</a>
+            <a href="#travel">{t("travelNav")}</a>
           </div>
           <span>
             <span className="orange-dot" />
@@ -340,7 +352,7 @@ export default function Home() {
                 <span className="card-live-dot" />
               </div>
               <div className="hero-image-label">
-                LOOMLINK · {t("products")} <span>01 / 07</span>
+                MARKETMATE · SHOP & AGENCY <span>VN → LA</span>
               </div>
             </div>
           </div>
@@ -366,6 +378,7 @@ export default function Home() {
             );
           })}
         </div>
+        <MarketMateServices />
         {catalog.isError && (
           <div className="api-notice wrap" role="alert">
             <Info size={15} />
@@ -393,10 +406,7 @@ export default function Home() {
               subtitle={t("sourcingSubtitle")}
               side={
                 <span className="sourcing-side">
-                  <span className="brand-mark" aria-hidden="true">
-                    <i />
-                    <i />
-                  </span>
+                  <BrandMark />
                   {t("directSourcing")}
                 </span>
               }
@@ -460,6 +470,7 @@ export default function Home() {
         </section>
         <Shipping contact={startContact} />
         <OrderTracking navigationRequest={trackingLaunch} />
+        <MarketMateTravel />
         <section className="closing-banner wrap">
           <div>
             <p className="eyebrow">
@@ -490,6 +501,7 @@ export default function Home() {
             <a href="#catalog">{t("products")}</a>
             <a href="#shipping">{t("shipping")}</a>
             <a href="#tracking">{t("tracking")}</a>
+            <a href="#travel">{t("travelNav")}</a>
             <a href="/admin">{adminText(language, "manage")}</a>
           </div>
           <div className="footer-contact">

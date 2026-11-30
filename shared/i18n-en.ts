@@ -1,7 +1,8 @@
 export const en = {
-  tagline: "Vietnam to Laos. Better connected.",
-  announcement: "Sourced in Vietnam. Made for your next chapter.",
-  products: "Clothing",
+  tagline: "Your commerce companion. More routes ahead.",
+  announcement: "MarketMate · Vietnam–Laos sourcing, retail & wholesale",
+  products: "Products",
+  travelNav: "Travel",
   packages: "Sourcing services",
   shipping: "Shipping",
   tracking: "Track your order",
@@ -10,13 +11,40 @@ export const en = {
   cart: "Your cart",
   chat: "Let’s talk",
   language: "Language",
-  heroEyebrow: "YOUR VIETNAM–LAOS FASHION CONNECTION",
-  heroTitle: "Great fashion.\nCloser to you.",
+  heroEyebrow: "MARKETMATE · BUYING, SELLING & SOURCING",
+  heroTitle: "Buy and sell closer.\nGo further together.",
   heroSubtitle:
-    "Direct clothing sourcing from Vietnam to Laos. Shop ready-to-ship wholesale & retail fashion — or build a brand of your own.",
+    "Clothing for your store and your everyday life. Shop retail or wholesale, connect with Vietnamese suppliers, and grow your business with a partner by your side.",
   shopNow: "Explore the collection",
   exploreServices: "Explore sourcing services",
-  heroNote: "From your first piece to your next big business.",
+  servicesEyebrow: "SHOPPING & SOURCING",
+  servicesTitle: "Two ways to work with MarketMate",
+  servicesSubtitle:
+    "Shop from our clothing collection or find the sourcing service that fits your business.",
+  serviceShopTitle: "MarketMate Shop",
+  serviceShopDesc:
+    "Shop clothing in today’s catalog, with retail and wholesale options.",
+  serviceAgencyTitle: "MarketMate Agency",
+  serviceAgencyDesc:
+    "Explore product sourcing and supplier options for your business.",
+  serviceExplore: "Explore service",
+  futureEyebrow: "ON THE HORIZON",
+  futureTitle: "MarketMate Travel",
+  futureSubtitle:
+    "Travel services are planned for the future alongside commerce and sourcing.",
+  futureStatus: "Planned · Not open for bookings",
+  futureBus: "Bus tickets",
+  futureTrain: "Train tickets",
+  futureFlight: "Flight tickets",
+  futureHotel: "Hotels",
+  futureBusDesc: "Bus ticket services are planned; bookings are not open.",
+  futureTrainDesc: "Train ticket services are planned; bookings are not open.",
+  futureFlightDesc:
+    "Flight ticket services are planned; bookings are not open.",
+  futureHotelDesc: "Hotel services are planned; bookings are not open.",
+  futureNotice:
+    "These are planned services only and are not open for bookings. No travel tickets or hotel payments are available now.",
+  heroNote: "From your first purchase to your next opportunity.",
   retailWholesale: "RETAIL & WHOLESALE",
   directSourcing: "DIRECT SOURCING",
   crossBorder: "CROSS-BORDER DELIVERY",
@@ -188,14 +216,14 @@ export const en = {
   current: "Current status",
   pending: "Next step",
   trackingHelper: "Choose a sample code above or enter your own tracking ID.",
-  footerTitle: "Good fashion travels well.",
+  footerTitle: "MarketMate: commerce today, more routes ahead",
   footerDescription:
-    "Your clothing sourcing partner and wholesale & retail shop, connecting Vietnam with Laos.",
-  footerLinks: "Explore LoomLink",
+    "Retail and wholesale shopping plus sourcing are at MarketMate’s core. Bus, train, flight and hotel services are planned, but not yet open for bookings or travel payments.",
+  footerLinks: "Explore MarketMate",
   footerContact: "Let’s make it happen",
   footerContactDesc:
-    "Planning a collection or starting a brand? Our team is one conversation away.",
-  footerCopyright: "LoomLink. Placeholder brand · demo storefront.",
+    "Looking to shop retail or wholesale, or explore sourcing? Contact our team. Bus, train, flight and hotel services are planned, not bookable or payable yet.",
+  footerCopyright: "© MarketMate",
   currencyNotice:
     "Services: THB · Clothing: LAK · Shipping quotes: VND (paid in LAK). Currencies stay separate.",
   emptyCart: "Your next favorite is waiting.",
@@ -214,23 +242,23 @@ export const en = {
   sendWhatsApp: "Open WhatsApp",
   demoWhatsApp:
     "WhatsApp number is not configured yet. This is a demo: you can copy the message, but sending is disabled until the business number is added.",
-  contactTitle: "Connect with LoomLink",
+  contactTitle: "Connect with MarketMate",
   contactDesc:
     "Tell us what you’re looking for and we’ll help you find your next step.",
   contactMessage:
-    "Hello LoomLink! I’m interested in clothing sourcing from Vietnam to Laos. Please share more details.",
+    "Hello MarketMate! I’m interested in clothing sourcing from Vietnam to Laos. Please share more details.",
   bookingMessage:
-    "Hello LoomLink! I would like to book: {package}. Package price: {price} THB. Please share availability and details.",
-  orderIntro: "Hello LoomLink! I would like to place this clothing order:",
+    "Hello MarketMate! I would like to book: {package}. Package price: {price} THB. Please share availability and details.",
+  orderIntro: "Hello MarketMate! I would like to place this clothing order:",
   orderLine:
     "{name} | Quantity: {quantity} pcs | {tier}: {price} LAK / piece | Subtotal: {subtotal} LAK",
   orderTotal: "Clothing subtotal: {total} LAK",
   orderEnd:
     "Please confirm size, color, availability and the final shipping fee.",
   shippingMessage:
-    "Hello LoomLink! Please confirm Vietnam–Laos shipping for approximately {weight} kg. Reference quote: {rate}. Quoted in VND, payable in LAK at the daily exchange rate.",
+    "Hello MarketMate! Please confirm Vietnam–Laos shipping for approximately {weight} kg. Reference quote: {rate}. Quoted in VND, payable in LAK at the daily exchange rate.",
   trackingMessage:
-    "Hello LoomLink! Please help me track order {id}, Vietnam → Laos.",
+    "Hello MarketMate! Please help me track order {id}, Vietnam → Laos.",
   cartCount: "Items in cart",
   increase: "Increase quantity",
   decrease: "Decrease quantity",

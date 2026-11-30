@@ -45,7 +45,7 @@ export default function HomeScreen() {
         <SnapshotView html={html} />
       ) : (
         <View style={styles.center}>
-          <Text style={styles.brand}>loomlink</Text>
+          <Text style={styles.brand}>MarketMate</Text>
           {error ? (
             <>
               <Text style={styles.note}>
@@ -61,7 +61,7 @@ export default function HomeScreen() {
           ) : (
             <>
               <ActivityIndicator size="large" color="#F57224" />
-              <Text style={styles.note}>กำลังเปิด LoomLink Preview…</Text>
+              <Text style={styles.note}>กำลังเปิด MarketMate Preview…</Text>
             </>
           )}
         </View>

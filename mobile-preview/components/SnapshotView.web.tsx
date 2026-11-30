@@ -2,7 +2,7 @@ import { createElement } from "react";
 
 export default function SnapshotView({ html }: { html: string }) {
   return createElement("iframe", {
-    title: "LoomLink Preview",
+    title: "MarketMate Preview",
     srcDoc: html,
     style: {
       border: 0,

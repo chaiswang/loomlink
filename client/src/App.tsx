@@ -21,12 +21,12 @@ function Router() {
     <Suspense
       fallback={
         <div className="wrap section" role="status">
-          LoomLink…
+          MarketMate…
         </div>
       }
     >
       <Switch>
-        <Route path={"/"} component={Home} />
+        <Route path={"/"} component={() => <Home />} />
         <Route path={"/admin"} component={Admin} />
         <Route path={"/404"} component={NotFound} />
         {/* Final fallback route */}

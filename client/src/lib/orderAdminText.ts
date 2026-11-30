@@ -106,7 +106,7 @@ const en = {
   staffAccessTitle: "Synced Manus accounts",
   staffSearch: "Search by name or email",
   staffInstructions:
-    "Employees must sign in to LoomLink first. Only accounts already synced from Manus appear here; do not invent or enter an account or email.",
+    "Employees must sign in to MarketMate first. Only accounts already synced from Manus appear here; do not invent or enter an account or email.",
   noAccounts: "No synced accounts match this search.",
   currentRole: "Current role",
   role: "Role",
@@ -237,7 +237,7 @@ const th: Record<OrderAdminKey, string> = {
   staffAccessTitle: "บัญชี Manus ที่ซิงก์แล้ว",
   staffSearch: "ค้นหาด้วยชื่อหรืออีเมล",
   staffInstructions:
-    "พนักงานต้องเข้าสู่ระบบ LoomLink ก่อน รายการนี้แสดงเฉพาะบัญชีที่ซิงก์จาก Manus แล้ว ห้ามสร้างหรือกรอกบัญชีหรืออีเมลขึ้นเอง",
+    "พนักงานต้องเข้าสู่ระบบ MarketMate ก่อน รายการนี้แสดงเฉพาะบัญชีที่ซิงก์จาก Manus แล้ว ห้ามสร้างหรือกรอกบัญชีหรืออีเมลขึ้นเอง",
   noAccounts: "ไม่พบบัญชีที่ซิงก์แล้วตรงกับการค้นหา",
   currentRole: "บทบาทปัจจุบัน",
   role: "บทบาท",
@@ -366,7 +366,7 @@ const lo: Record<OrderAdminKey, string> = {
   staffAccessTitle: "ບັນຊີ Manus ທີ່ຊິ້ງແລ້ວ",
   staffSearch: "ຄົ້ນຫາດ້ວຍຊື່ຫຼືອີເມວ",
   staffInstructions:
-    "ພະນັກງານຕ້ອງເຂົ້າລະບົບ LoomLink ກ່ອນ ສະແດງສະເພາະບັນຊີທີ່ຊິ້ງຈາກ Manus ແລ້ວ ຫ້າມຄິດຫຼືປ້ອນບັນຊີຫຼືອີເມວເອງ",
+    "ພະນັກງານຕ້ອງເຂົ້າລະບົບ MarketMate ກ່ອນ ສະແດງສະເພາະບັນຊີທີ່ຊິ້ງຈາກ Manus ແລ້ວ ຫ້າມຄິດຫຼືປ້ອນບັນຊີຫຼືອີເມວເອງ",
   noAccounts: "ບໍ່ພົບບັນຊີທີ່ຊິ້ງແລ້ວ",
   currentRole: "ບົດບາດປັດຈຸບັນ",
   role: "ບົດບາດ",
@@ -499,7 +499,7 @@ const vi: Record<OrderAdminKey, string> = {
   staffAccessTitle: "Tài khoản Manus đã đồng bộ",
   staffSearch: "Tìm theo tên hoặc email",
   staffInstructions:
-    "Nhân viên cần đăng nhập LoomLink trước. Chỉ tài khoản đã đồng bộ từ Manus mới xuất hiện; không tự tạo hoặc nhập tài khoản hay email.",
+    "Nhân viên cần đăng nhập MarketMate trước. Chỉ tài khoản đã đồng bộ từ Manus mới xuất hiện; không tự tạo hoặc nhập tài khoản hay email.",
   noAccounts: "Không có tài khoản đã đồng bộ phù hợp.",
   currentRole: "Vai trò hiện tại",
   role: "Vai trò",

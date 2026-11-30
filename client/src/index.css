@@ -15,9 +15,9 @@
   --color-card-foreground: var(--foreground);
   --color-popover: #fff;
   --color-popover-foreground: var(--foreground);
-  --color-accent: #f7f7fa;
+  --color-accent: var(--marketmate-ivory);
   --color-accent-foreground: var(--foreground);
-  --color-secondary: #f5f5f5;
+  --color-secondary: var(--marketmate-ivory);
   --color-secondary-foreground: var(--foreground);
   --color-destructive: #bd3a32;
   --color-input: var(--border);
@@ -26,17 +26,20 @@
   --radius-sm: 5px;
 }
 :root {
-  --orange: #f57224;
-  --navy: #0f146d;
+  --marketmate-teal: #0b5d57;
+  --marketmate-orange: #f47735;
+  --marketmate-ivory: #f8f5ee;
+  --orange: var(--marketmate-orange);
+  --navy: #0b5d57;
   --ink: #22243d;
-  --background: #fff;
+  --background: var(--marketmate-ivory);
   --foreground: #22243d;
-  --primary: #f57224;
+  --primary: var(--marketmate-teal);
   --primary-foreground: #fff;
-  --muted: #f5f5f5;
+  --muted: var(--marketmate-ivory);
   --muted-foreground: #777886;
   --border: #e9e9ec;
-  --ring: #f57224;
+  --ring: var(--marketmate-orange);
   --card: #fff;
   --radius: 12px;
 }
@@ -52,7 +55,7 @@ body {
   font-family:
     "Plus Jakarta Sans", "Noto Sans Lao", "Noto Sans Thai", sans-serif;
   color: var(--ink);
-  background: #fff;
+  background: var(--background);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
@@ -190,14 +193,14 @@ h2 {
 }
 .button-orange:hover:not(:disabled) {
   background: #e66015;
-  box-shadow: 0 5px 14px #f5722425;
+  box-shadow: 0 5px 14px #e8692525;
 }
 .button-navy {
   background: var(--navy);
   color: #fff;
 }
 .button-navy:hover {
-  background: #20258a;
+  background: #084a45;
 }
 .button-white {
   background: #fff;
@@ -242,7 +245,7 @@ h2 {
 }
 .announcement {
   background: var(--navy);
-  color: #e9e9fc;
+  color: #e8f2e9;
   font-size: 10px;
   letter-spacing: 0.2px;
 }
@@ -379,7 +382,7 @@ h2 {
 }
 .language-switcher button.active {
   color: var(--navy);
-  background: #f0f0fc;
+  background: #e9f2ec;
 }
 .language-switcher button:hover {
   color: var(--orange);
@@ -418,7 +421,7 @@ h2 {
   color: var(--navy);
   font-size: 11px;
   font-weight: 600;
-  background: #f3f3fb;
+  background: #edf4ef;
   padding: 10px 12px;
   border-radius: 5px;
   white-space: nowrap;
@@ -467,7 +470,7 @@ h2 {
   grid-template-columns: 50% 50%;
   border-radius: 10px;
   overflow: hidden;
-  background: #f5f1e9;
+  background: #f8f5ee;
   min-height: 410px;
   position: relative;
 }
@@ -553,7 +556,7 @@ html[lang="th"] .hero h1 {
   inset: 0;
   background: linear-gradient(
     90deg,
-    #f5f1e9 0%,
+    #f8f5ee 0%,
     transparent 24%,
     transparent 100%
   );
@@ -914,7 +917,7 @@ html[lang="th"] .hero h1 {
   font-weight: 700;
 }
 .button-product {
-  background: #f4f4fb;
+  background: #eef5ef;
   color: var(--navy);
   width: 100%;
   font-size: 10px;
@@ -974,7 +977,7 @@ html[lang="th"] .hero h1 {
   color: #777;
 }
 .sourcing-section {
-  background: #f7f7fa;
+  background: #f6f7f1;
 }
 .sourcing-side {
   display: flex;
@@ -1005,7 +1008,7 @@ html[lang="th"] .hero h1 {
 }
 .package-card.featured {
   border-color: #f5ac7f;
-  box-shadow: 0 8px 30px #f5722408;
+  box-shadow: 0 8px 30px #e8692508;
 }
 .package-top {
   display: flex;
@@ -1019,7 +1022,7 @@ html[lang="th"] .hero h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f4f4fb;
+  background: #eef5ef;
   color: var(--navy);
   border-radius: 7px;
 }
@@ -2393,7 +2396,7 @@ html[lang="th"] .hero h1 {
     object-position: 72% 42%;
   }
   .hero-visual::before {
-    background: linear-gradient(180deg, #f5f1e9 0%, transparent 26%);
+    background: linear-gradient(180deg, #f8f5ee 0%, transparent 26%);
   }
   .hero-image-card {
     bottom: 32px;
@@ -3003,7 +3006,6 @@ html[lang="th"] .hero h1 {
   }
 }
 
-
 /* Simple, accessible package finder */
 .package-finder {
   margin: 27px 0 34px;
@@ -3064,7 +3066,10 @@ html[lang="th"] .hero h1 {
   color: var(--navy);
   text-align: left;
   cursor: pointer;
-  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
 }
 .package-finder-option:hover {
   border-color: #f2ad7d;
@@ -3073,13 +3078,13 @@ html[lang="th"] .hero h1 {
 .package-finder-option:focus-visible,
 .package-finder-reset:focus-visible,
 .package-finder-result-action a:focus-visible {
-  outline: 3px solid #f5722440;
+  outline: 3px solid #e8692540;
   outline-offset: 3px;
 }
 .package-finder-option.selected {
   border-color: var(--orange);
   background: #fff8f2;
-  box-shadow: 0 3px 12px #f5722414;
+  box-shadow: 0 3px 12px #e8692514;
 }
 .package-finder-option-icon {
   display: flex;
@@ -3222,5 +3227,215 @@ html[lang="th"] .hero h1 {
 @media (prefers-reduced-motion: reduce) {
   .package-finder-option {
     transition: none;
+  }
+}
+
+/* MarketMate: a companion for commerce today, connected journeys tomorrow. */
+.brand {
+  gap: 8px;
+  letter-spacing: -1.5px;
+}
+.marketmate-wordmark {
+  font-weight: 800;
+  display: inline-block;
+  line-height: 1.2;
+}
+.brand .brand-mate {
+  font-weight: 600;
+  color: #0b5d57;
+}
+.brand-wordmark-dot {
+  color: var(--marketmate-orange);
+  margin-left: 1px;
+}
+.brand .marketmate-mark,
+.sourcing-side .marketmate-mark {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 10px;
+  transform: none;
+}
+.brand-inverse {
+  color: #fff;
+}
+.brand-inverse .brand-mate {
+  color: #fff;
+}
+.header-main {
+  gap: 22px;
+}
+.header-search {
+  background: #f4f7f2;
+  border-color: #e6ece3;
+}
+.site-header {
+  border-color: #e2e8dd;
+}
+.header-nav > div {
+  gap: 25px;
+}
+.hero-frame {
+  border-radius: 18px;
+}
+.hero h1 {
+  font-size: clamp(39px, 4.1vw, 56px);
+  letter-spacing: -2px;
+}
+html[lang="lo"] .hero h1,
+html[lang="th"] .hero h1 {
+  font-size: clamp(35px, 3.8vw, 51px);
+  letter-spacing: -1.2px;
+  line-height: 1.4;
+}
+.hero-copy {
+  padding-block: 40px;
+}
+.hero-description {
+  color: #61736b;
+  font-size: 13px;
+}
+.hero-note {
+  color: #68786c;
+  line-height: 1.8;
+}
+.hero-image-label {
+  letter-spacing: 1.1px;
+}
+.header-nav > span {
+  color: #68766b;
+}
+.button-orange {
+  background: #bc4d18;
+  color: #fff;
+}
+.button-orange:hover:not(:disabled) {
+  background: #a63e0e;
+}
+.button-product,
+.button-package,
+.package-icon,
+.icon-tile {
+  background: #edf4ec;
+}
+.sourcing-section {
+  background: #f6f7f1;
+}
+.closing-banner {
+  background-color: #0b5d57;
+}
+.footer-brand > p {
+  color: #738078;
+}
+@media (max-width: 1050px) {
+  .header-main {
+    gap: 15px;
+  }
+  .brand {
+    font-size: 25px;
+  }
+}
+@media (max-width: 650px) {
+  .brand {
+    font-size: 23px;
+    gap: 5px;
+    letter-spacing: -1.4px;
+  }
+  .brand .marketmate-mark {
+    width: 31px;
+    height: 31px;
+    border-radius: 8px;
+  }
+  .header-main {
+    gap: 10px 6px;
+  }
+  .header-nav > div {
+    gap: 24px;
+    width: max-content;
+  }
+  .hero-frame {
+    border-radius: 13px;
+  }
+  .hero h1 {
+    font-size: 42px;
+  }
+  html[lang="lo"] .hero h1,
+  html[lang="th"] .hero h1 {
+    font-size: 37px;
+    line-height: 1.4;
+  }
+  .hero-copy {
+    padding: 27px 23px;
+  }
+  .hero-description {
+    font-size: 13px;
+  }
+  .hero-note {
+    font-size: 10px;
+  }
+}
+@media (max-width: 430px) {
+  .brand {
+    font-size: 21px;
+    letter-spacing: -1.3px;
+  }
+  .brand .marketmate-mark {
+    width: 28px;
+    height: 28px;
+  }
+  .header-actions {
+    gap: 7px;
+  }
+  .header-actions .language-switcher > svg {
+    display: none;
+  }
+  .header-actions .language-switcher button {
+    min-width: 25px;
+    padding-inline: 3px;
+  }
+  .hero h1 {
+    font-size: 36px;
+  }
+  html[lang="lo"] .hero h1,
+  html[lang="th"] .hero h1 {
+    font-size: 33px;
+  }
+}
+@media (max-width: 350px) {
+  .brand {
+    font-size: 19px;
+  }
+  .brand .marketmate-mark {
+    width: 25px;
+    height: 25px;
+  }
+  .header-actions .language-switcher button {
+    min-width: 23px;
+    padding-inline: 2px;
+  }
+  .header-actions {
+    gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .product-card,
+  .product-image > img,
+  .button {
+    transition: none;
+  }
+}
+
+.header-nav > span {
+  max-width: 300px;
+  text-align: right;
+  justify-content: flex-end;
+  line-height: 1.6;
+}
+@media (max-width: 1050px) {
+  .header-nav > span {
+    display: none;
   }
 }
