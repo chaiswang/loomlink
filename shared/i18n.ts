@@ -92,6 +92,29 @@ export const dictionaries: Record<Language, Dictionary> = {
     sourcingTitle: "ໄອເດຍຂອງທ່ານ ເຄືອຂ່າຍຂອງພວກເຮົາ",
     sourcingSubtitle:
       "ຊອກຫາຜູ້ສະໜອງ ສຳຫຼວດຕະຫຼາດເສື້ອຜ້າໃນຫວຽດນາມ ຫຼືເຮັດໃຫ້ແບຣນຂອງທ່ານເປັນຈິງ. ພວກເຮົາພ້ອມຊ່ວຍທ່ານກ້າວຕໍ່ໄປ.",
+    packageFinderEyebrow: "ເລີ່ມຕົ້ນໄດ້ງ່າຍ",
+    packageFinderTitle: "ແພັກເກດໃດເໝາະກັບທ່ານ?",
+    packageFinderSubtitle:
+      "ເລືອກເປົ້າໝາຍທີ່ໃກ້ກັບສິ່ງທີ່ທ່ານຕ້ອງການ ແລ້ວພວກເຮົາຈະແນະນຳແພັກເກດໃຫ້.",
+    packageFinderQuestion: "ທ່ານຢາກເຮັດຫຍັງ?",
+    packageFinderSupplierLabel: "ຕິດຕໍ່ຜູ້ສະໜອງຈາກລາວ",
+    packageFinderSupplierDesc:
+      "ເລີ່ມຕິດຕໍ່ຮ້ານຂາຍສົ່ງໂດຍບໍ່ຕ້ອງເດີນທາງໄປຫວຽດນາມ.",
+    packageFinderMarketLabel: "ເລືອກສິນຄ້າຢູ່ຕະຫຼາດ",
+    packageFinderMarketDesc:
+      "ໄປຕະຫຼາດໃນຫວຽດນາມ ເບິ່ງສິນຄ້າໃກ້ໆ ແລະລົມກັບຮ້ານຄ້າ.",
+    packageFinderFactoryLabel: "ສຳຫຼວດຜ້າ ແລະໂຮງງານ",
+    packageFinderFactoryDesc:
+      "ເບິ່ງທາງເລືອກຜ້າ ແລະຜູ້ຜະລິດສຳລັບແບຣນເສື້ອຜ້າຂອງທ່ານ.",
+    packageFinderRecommendation: "ແພັກເກດທີ່ເໝາະກັບທ່ານ",
+    packageFinderReasonSupplier:
+      "ເໝາະກັບທ່ານ ຖ້າຕ້ອງການຕິດຕໍ່ຜູ້ສະໜອງໂດຍບໍ່ຕ້ອງເດີນທາງໄປຫວຽດນາມ.",
+    packageFinderReasonMarket:
+      "ເໝາະກັບທ່ານ ຖ້າຢາກເບິ່ງ ສຳຜັດ ແລະເລືອກສິນຄ້າຂາຍສົ່ງໃນທົວຕະຫຼາດ 2 ມື້ທີ່ຫວຽດນາມ.",
+    packageFinderReasonFactory:
+      "ເໝາະກັບທ່ານ ຖ້າຢາກສຳຫຼວດຜ້າ ຮ້ານຕັດຫຍິບ ແລະໂຮງງານສຳລັບແບຣນຂອງທ່ານ.",
+    packageFinderViewDetails: "ເບິ່ງລາຍລະອຽດແພັກເກດ",
+    packageFinderReset: "ເລືອກໃໝ່",
     package1: "ທົວຕະຫຼາດຂາຍສົ່ງໃນຫວຽດນາມ",
     package2: "ລາຍຊື່ຜູ້ສະໜອງໂດຍກົງ 15 ແຫ່ງ",
     package3: "ທົວໂຮງງານ ແລະສ້າງແບຣນ OEM",
@@ -307,6 +330,29 @@ export const dictionaries: Record<Language, Dictionary> = {
     sourcingTitle: "ไอเดียของคุณ เครือข่ายของเรา",
     sourcingSubtitle:
       "ค้นหาซัพพลายเออร์ สำรวจตลาดเสื้อผ้าในเวียดนาม หรือทำแบรนด์ของคุณให้เป็นจริง เราพร้อมช่วยให้คุณก้าวต่อไป",
+    packageFinderEyebrow: "เริ่มต้นได้ง่าย",
+    packageFinderTitle: "แพ็กเกจไหนเหมาะกับคุณ?",
+    packageFinderSubtitle:
+      "เลือกเป้าหมายที่ใกล้กับสิ่งที่คุณต้องการ แล้วเราจะแนะนำแพ็กเกจให้",
+    packageFinderQuestion: "คุณอยากเริ่มจากอะไร?",
+    packageFinderSupplierLabel: "ติดต่อซัพพลายเออร์จากลาว",
+    packageFinderSupplierDesc:
+      "เริ่มติดต่อร้านค้าส่งได้โดยไม่ต้องเดินทางไปเวียดนาม",
+    packageFinderMarketLabel: "เลือกสินค้าด้วยตัวเองที่ตลาด",
+    packageFinderMarketDesc:
+      "ไปตลาดในเวียดนาม ดูสินค้าใกล้ ๆ และพูดคุยกับร้านค้า",
+    packageFinderFactoryLabel: "สำรวจเนื้อผ้าและโรงงาน",
+    packageFinderFactoryDesc:
+      "ดูตัวเลือกเนื้อผ้าและผู้ผลิตสำหรับแบรนด์เสื้อผ้าของคุณ",
+    packageFinderRecommendation: "แพ็กเกจที่เหมาะกับคุณ",
+    packageFinderReasonSupplier:
+      "เหมาะกับคุณ หากอยากติดต่อซัพพลายเออร์โดยไม่ต้องเดินทางไปเวียดนาม",
+    packageFinderReasonMarket:
+      "เหมาะกับคุณ หากอยากดู สัมผัส และเลือกสินค้าขายส่งด้วยตัวเองในทัวร์ตลาดเวียดนาม 2 วัน",
+    packageFinderReasonFactory:
+      "เหมาะกับคุณ หากอยากสำรวจเนื้อผ้า สถานที่ตัดเย็บ และโรงงานสำหรับแบรนด์ของคุณ",
+    packageFinderViewDetails: "ดูรายละเอียดแพ็กเกจ",
+    packageFinderReset: "เลือกใหม่",
     package1: "ทัวร์ตลาดขายส่งเวียดนาม",
     package2: "รายชื่อซัพพลายเออร์โดยตรง 15 ราย",
     package3: "ทัวร์โรงงานและสร้างแบรนด์ OEM",
@@ -532,6 +578,29 @@ export const dictionaries: Record<Language, Dictionary> = {
     sourcingTitle: "Ý tưởng của bạn. Kết nối của chúng tôi.",
     sourcingSubtitle:
       "Tìm nhà cung cấp, khám phá các chợ quần áo tại Việt Nam hoặc biến thương hiệu riêng của bạn thành hiện thực. Chúng tôi sẽ đồng hành cùng bạn trên bước tiếp theo.",
+    packageFinderEyebrow: "BẮT ĐẦU THẬT ĐƠN GIẢN",
+    packageFinderTitle: "Gói dịch vụ nào phù hợp với bạn?",
+    packageFinderSubtitle:
+      "Chọn mục tiêu gần nhất với nhu cầu của bạn, chúng tôi sẽ gợi ý một gói phù hợp.",
+    packageFinderQuestion: "Bạn muốn làm gì?",
+    packageFinderSupplierLabel: "Kết nối với nhà cung cấp từ xa",
+    packageFinderSupplierDesc:
+      "Bắt đầu liên hệ các cửa hàng bán sỉ mà không cần sang Việt Nam.",
+    packageFinderMarketLabel: "Tự chọn hàng tại chợ",
+    packageFinderMarketDesc:
+      "Đến chợ tại Việt Nam, xem hàng tận mắt và trao đổi với chủ cửa hàng.",
+    packageFinderFactoryLabel: "Khám phá vải và nhà máy",
+    packageFinderFactoryDesc:
+      "Tìm hiểu chất liệu và đối tác sản xuất cho thương hiệu thời trang riêng.",
+    packageFinderRecommendation: "Gói dịch vụ phù hợp với bạn",
+    packageFinderReasonSupplier:
+      "Phù hợp nếu bạn muốn kết nối với nhà cung cấp mà không cần đi Việt Nam.",
+    packageFinderReasonMarket:
+      "Phù hợp nếu bạn muốn xem, chạm và tự chọn hàng sỉ trong chuyến tham quan chợ Việt Nam 2 ngày.",
+    packageFinderReasonFactory:
+      "Phù hợp nếu bạn muốn tìm hiểu vải, xưởng may và nhà máy cho thương hiệu riêng.",
+    packageFinderViewDetails: "Xem chi tiết gói dịch vụ",
+    packageFinderReset: "Chọn lại",
     package1: "Tham quan chợ sỉ tại Việt Nam",
     package2: "15 liên hệ nhà cung cấp trực tiếp",
     package3: "Tham quan nhà máy & phát triển thương hiệu OEM",

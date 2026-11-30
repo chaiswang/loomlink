@@ -20,6 +20,9 @@
   - Package 3: Full-Service Clothing Factory & OEM Brand Creation Tour — 16,900 THB. Guided visit to end-to-end garment manufacturing factories in Vietnam to produce and launch your own clothing brand; professional interpreter/translator included at no extra cost; accommodation/hotel and flight tickets are NOT included.
 - [ ] Each package card must include a “Book via WhatsApp” button that opens WhatsApp with a pre-filled message in the currently selected language, specifying the package name and price in THB.
 
+## Package Finder
+- [x] Add a simple, mobile-friendly Package Finder before the package cards. Let visitors choose among three goals: contact suppliers without traveling, visit a Vietnam market to choose and handle products in person, or explore fabrics and factories for their own brand. After a choice, show one best-fit package, a short reason for the recommendation, and a link to that package's details. Keep all quiz UI translated in Lao, Thai, English, and Vietnamese.
+
 ## Clothing catalog and tiered pricing
 - [x] Populate the clothing catalog with 6–8 realistic sample fashion items and placeholder fashion product images so the store is immediately testable.
 - [x] Include category filters such as All, Men, Women, Streetwear, and Best Sellers.

@@ -86,6 +86,29 @@ export const en = {
   sourcingTitle: "Your idea. Our connections.",
   sourcingSubtitle:
     "Find your suppliers, explore Vietnam’s clothing markets, or bring your own brand to life. We’ll help you take the next step.",
+  packageFinderEyebrow: "A SIMPLE PLACE TO START",
+  packageFinderTitle: "Which sourcing path fits you?",
+  packageFinderSubtitle:
+    "Choose the goal closest to yours and we’ll point you to a package to explore.",
+  packageFinderQuestion: "What would you like to do?",
+  packageFinderSupplierLabel: "Connect with suppliers from home",
+  packageFinderSupplierDesc:
+    "Start contacting wholesale shops without travelling to Vietnam.",
+  packageFinderMarketLabel: "Choose products at the market",
+  packageFinderMarketDesc:
+    "Visit a Vietnam market, see products up close and speak with shop owners.",
+  packageFinderFactoryLabel: "Explore fabrics and factories",
+  packageFinderFactoryDesc:
+    "See fabric options and production partners for your own clothing brand.",
+  packageFinderRecommendation: "Your best-fit package",
+  packageFinderReasonSupplier:
+    "A good fit if you want to connect with suppliers without making the trip to Vietnam.",
+  packageFinderReasonMarket:
+    "A good fit if you want to see, feel and choose wholesale products during a two-day Vietnam market tour.",
+  packageFinderReasonFactory:
+    "A good fit if you want to explore fabrics, sewing workshops and factories for your own brand.",
+  packageFinderViewDetails: "View package details",
+  packageFinderReset: "Choose again",
   package1: "Vietnam Wholesale Market Tour",
   package2: "15 Direct Supplier Contacts",
   package3: "Factory & OEM Brand Creation Tour",

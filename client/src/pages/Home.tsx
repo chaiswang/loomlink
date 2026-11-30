@@ -31,6 +31,7 @@ import {
   SectionHeading,
 } from "../components/ShopUI";
 import Catalog from "../components/Catalog";
+import PackageFinder from "../components/PackageFinder";
 import { Shipping, Tracking } from "../components/ShippingTracking";
 import {
   products as seedProducts,
@@ -360,11 +361,13 @@ export default function Home() {
                 </span>
               }
             />
+            <PackageFinder />
             <div className="package-grid">
               {packages.map((service, i) => {
                 const Icon = [Store, Contact, Factory][i];
                 return (
                   <article
+                    id={`package-${service.id}`}
                     className={`package-card ${i === 1 ? "featured" : ""}`}
                     key={service.id}
                   >
