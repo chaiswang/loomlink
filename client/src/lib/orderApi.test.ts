@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CreateOrderInput } from "../../../shared/orders";
 import {
+  clearPendingOrderRequest,
   createOrder,
+  encodePaymentSlip,
   getPublicOrder,
   isDefinitiveOrderRejection,
   loadLastOrderReference,
   loadPendingOrderRequest,
+  maxPaymentSlipBytes,
   OrderApiError,
+  PaymentSlipFileError,
   pendingOrderStorageKey,
   reportOrderPayment,
   saveLastOrderReference,
@@ -78,6 +82,23 @@ describe("public order API client", () => {
     const [, reportOptions] = fetchMock.mock.calls[1];
     expect(reportOptions.headers.get("Content-Type")).toBe("application/json");
     expect(reportOptions.headers.get("X-LoomLink-Order")).toBe("1");
+
+    await reportOrderPayment(
+      createdOrder.reference,
+      {
+        amountLak: 250000,
+        transferredAt: "2026-11-30T08:00:00.000Z",
+        slip: { mimeType: "image/png", base64: "AQID" },
+      },
+      fetchMock
+    );
+    const [, optionalReferenceOptions] = fetchMock.mock.calls[2];
+    const optionalReferenceBody = JSON.parse(optionalReferenceOptions.body);
+    expect(optionalReferenceBody.reference).toBeUndefined();
+    expect(optionalReferenceBody.slip).toEqual({
+      mimeType: "image/png",
+      base64: "AQID",
+    });
   });
 
   it("uses a public GET lookup without mutation headers and encodes the reference", async () => {
@@ -91,6 +112,82 @@ describe("public order API client", () => {
     expect(url).toBe("/api/orders/LL-AAAA%2FBBBB");
     expect(options.headers.has("X-LoomLink-Order")).toBe(false);
     expect(options.credentials).toBe("same-origin");
+  });
+
+  it("accepts legacy envelopes without item snapshots and validates immutable snapshot shape and amounts", async () => {
+    const snapshotOrder = {
+      ...createdOrder,
+      items: [
+        {
+          productId: "product-a",
+          names: {
+            lo: "ສິນຄ້າ",
+            th: "สินค้า",
+            en: "Product A",
+            vi: "Sản phẩm A",
+          },
+          quantity: 2,
+          unitPriceLak: 125000,
+          lineTotalLak: 250000,
+        },
+      ],
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ order: snapshotOrder }), { status: 200 })
+      );
+    await expect(
+      getPublicOrder(createdOrder.reference, fetchMock)
+    ).resolves.toMatchObject({ order: { items: snapshotOrder.items } });
+
+    for (const invalidItems of [
+      [{ ...snapshotOrder.items[0], unitPriceLak: Number.MAX_SAFE_INTEGER }],
+      [{ ...snapshotOrder.items[0], names: { en: "Only English" } }],
+      [{ ...snapshotOrder.items[0], lineTotalLak: 1 }],
+    ]) {
+      const invalidFetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            order: { ...snapshotOrder, items: invalidItems },
+          }),
+          { status: 200 }
+        )
+      );
+      await expect(
+        getPublicOrder(createdOrder.reference, invalidFetch)
+      ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+    }
+  });
+
+  it("encodes only a valid bounded image slip and reads the captured file once", async () => {
+    const arrayBuffer = vi
+      .fn()
+      .mockResolvedValue(Uint8Array.of(1, 2, 3).buffer);
+    await expect(
+      encodePaymentSlip({ type: "image/png", size: 3, arrayBuffer })
+    ).resolves.toEqual({ mimeType: "image/png", base64: "AQID" });
+    expect(arrayBuffer).toHaveBeenCalledTimes(1);
+
+    const unsupportedRead = vi.fn();
+    await expect(
+      encodePaymentSlip({
+        type: "image/gif",
+        size: 3,
+        arrayBuffer: unsupportedRead,
+      })
+    ).rejects.toBeInstanceOf(PaymentSlipFileError);
+    expect(unsupportedRead).not.toHaveBeenCalled();
+
+    const oversizedRead = vi.fn();
+    await expect(
+      encodePaymentSlip({
+        type: "image/jpeg",
+        size: maxPaymentSlipBytes + 1,
+        arrayBuffer: oversizedRead,
+      })
+    ).rejects.toMatchObject({ code: "slipTooLarge" });
+    expect(oversizedRead).not.toHaveBeenCalled();
   });
 
   it("surfaces the backend error code and HTTP status", async () => {
@@ -129,6 +226,50 @@ describe("public order API client", () => {
     );
     expect(changed.idempotencyKey).not.toBe(first.idempotencyKey);
     expect(changed.customerNote).toBe("Red, large");
+  });
+
+  it("never restores or reuses a completed key when removing session data fails", async () => {
+    const storage = memoryStorage();
+    const first = savePendingOrderRequest(payload, storage);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ order: createdOrder }), { status: 201 })
+      );
+    await createOrder(first, fetchMock);
+    const unavailableRemoval = {
+      ...storage,
+      removeItem: () => {
+        throw new DOMException("Storage blocked", "SecurityError");
+      },
+    };
+    expect(() =>
+      clearPendingOrderRequest(first.idempotencyKey, unavailableRemoval)
+    ).toThrow(OrderApiError);
+    expect(storage.getItem(pendingOrderStorageKey)).toContain(
+      first.idempotencyKey
+    );
+    expect(loadPendingOrderRequest(storage)).toBeNull();
+    const second = savePendingOrderRequest({ ...payload }, storage);
+    expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
+    expect(loadPendingOrderRequest(storage)).toEqual(second);
+  });
+
+  it("does not erase a newer pending request while clearing an older completed key", () => {
+    const storage = memoryStorage();
+    const first = savePendingOrderRequest(payload, storage);
+    const newer = savePendingOrderRequest(
+      { ...payload, customerNote: "New order" },
+      storage
+    );
+    clearPendingOrderRequest(first.idempotencyKey, storage);
+    expect(loadPendingOrderRequest(storage)).toEqual(newer);
+    expect(
+      savePendingOrderRequest(
+        { ...payload, customerNote: "New order" },
+        storage
+      )
+    ).toEqual(newer);
   });
 
   it("treats HTTP 200 HTML or incomplete JSON as uncertain and preserves the pending key", async () => {

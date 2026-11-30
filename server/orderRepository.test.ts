@@ -214,6 +214,15 @@ describe("transaction-safe orders repository (mock database only)", () => {
     expect(result.created).toBe(true);
     expect(result.order.subtotalLak).toBe(5000); // 5+ tier, never a browser-supplied total
     expect(result.order.itemCount).toBe(5);
+    expect(result.order.items).toEqual([
+      {
+        productId,
+        names: { lo: "ເສື້ອ", th: "เสื้อ", en: "Shirt", vi: "Áo" },
+        quantity: 5,
+        unitPriceLak: 1000,
+        lineTotalLak: 5000,
+      },
+    ]);
     expect(state.orderItems[0]).toMatchObject({
       quantity: 5,
       unitPriceLak: 1000,
@@ -325,6 +334,92 @@ describe("transaction-safe orders repository (mock database only)", () => {
       toState: "reported",
       createdAt: expect.any(String),
     });
+  });
+
+  it("preflights report state before uploads can proceed and binds slip metadata to the current order", async () => {
+    const slip = {
+      key: "private/payment-slips/00000000-0000-4000-8000-000000000001_abcdef12.bin",
+      mimeType: "image/png" as const,
+      sizeBytes: 2048,
+    };
+    const { state, db } = fakeDatabase({
+      orders: [orderRow()],
+      orderItems: [
+        {
+          id: "00000000-0000-4000-8000-000000000004",
+          orderId,
+          productId,
+          names: { lo: "ເສື້ອ", th: "เสื้อ", en: "Shirt", vi: "Áo" },
+          quantity: 2,
+          unitPriceLak: 1200,
+          lineTotalLak: 2400,
+          customerEmail: "must-not-escape@example.test",
+        },
+      ],
+    });
+    const repository = createOrderRepository(async () => db);
+    await expect(
+      repository.assertPaymentReportable(`LL-${"A".repeat(32)}`)
+    ).resolves.toBe(orderId);
+    const publicOrder = await repository.getPublicOrder(`LL-${"A".repeat(32)}`);
+    expect(publicOrder.items).toEqual([
+      {
+        productId,
+        names: { lo: "ເສື້ອ", th: "เสื้อ", en: "Shirt", vi: "Áo" },
+        quantity: 2,
+        unitPriceLak: 1200,
+        lineTotalLak: 2400,
+      },
+    ]);
+    expect(JSON.stringify(publicOrder)).not.toContain("Private");
+    expect(JSON.stringify(publicOrder)).not.toContain("must-not-escape");
+    expect(JSON.stringify(publicOrder)).not.toContain("private/payment-slips");
+
+    const rawBytes = Buffer.from(
+      "raw-image-base64-must-not-be-persisted"
+    ).toString("base64");
+    const reported = await repository.reportPayment(
+      `LL-${"A".repeat(32)}`,
+      {
+        amountLak: 2400,
+        transferredAt: "2026-01-01T00:00:00.000Z",
+      },
+      slip
+    );
+    expect(state.orders[0]?.paymentReport).toMatchObject({
+      amountLak: 2400,
+      reference: "",
+      slip,
+    });
+    expect(JSON.stringify(state.orders[0]?.paymentReport)).not.toContain(
+      rawBytes
+    );
+    expect(JSON.stringify(state.orderEvents)).not.toContain(slip.key);
+    expect(JSON.stringify(reported.order)).not.toContain(slip.key);
+    expect(await repository.getPaymentSlipMetadata(orderId)).toEqual({
+      orderId,
+      slip,
+    });
+  });
+
+  it("refuses storage preflight for missing, reported, and verified orders", async () => {
+    const missing = fakeDatabase();
+    const missingRepository = createOrderRepository(async () => missing.db);
+    await apiError(
+      missingRepository.assertPaymentReportable(`LL-${"A".repeat(32)}`),
+      "ORDER_NOT_FOUND"
+    );
+
+    for (const paymentState of ["reported", "verified"] as const) {
+      const blocked = fakeDatabase({ orders: [orderRow({ paymentState })] });
+      const blockedRepository = createOrderRepository(async () => blocked.db);
+      await apiError(
+        blockedRepository.assertPaymentReportable(`LL-${"A".repeat(32)}`),
+        paymentState === "reported"
+          ? "PAYMENT_ALREADY_REPORTED"
+          : "PAYMENT_ALREADY_VERIFIED"
+      );
+    }
   });
 
   it("requires an exact reported product amount, refuses overwriting verified status, and allows re-report only after rejection", async () => {

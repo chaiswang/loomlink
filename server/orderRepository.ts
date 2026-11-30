@@ -30,6 +30,7 @@ import {
   type OrderEvent,
   type OrderItemSnapshot,
   type OrderSales,
+  type PaymentSlip,
   type PaymentReport,
   type PaymentState,
   type PublicOrder,
@@ -73,7 +74,26 @@ function toPublicEvent(event: OrderEventRow) {
   } as const;
 }
 
-function toPublicOrder(order: Order, events: OrderEventRow[]): PublicOrder {
+function toItemSnapshots(items: OrderItem[]): OrderItemSnapshot[] {
+  return items.map(item => ({
+    productId: item.productId,
+    names: {
+      lo: item.names.lo,
+      th: item.names.th,
+      en: item.names.en,
+      vi: item.names.vi,
+    },
+    quantity: item.quantity,
+    unitPriceLak: safeLak(item.unitPriceLak),
+    lineTotalLak: safeLak(item.lineTotalLak),
+  }));
+}
+
+function toPublicOrder(
+  order: Order,
+  events: OrderEventRow[],
+  items: OrderItem[] = []
+): PublicOrder {
   return {
     reference: order.reference,
     paymentState: order.paymentState,
@@ -83,6 +103,7 @@ function toPublicOrder(order: Order, events: OrderEventRow[]): PublicOrder {
     itemCount: order.itemCount,
     createdAt: asIso(order.createdAt),
     updatedAt: asIso(order.updatedAt),
+    ...(items.length ? { items: toItemSnapshots(items) } : {}),
     events: events
       .map(toPublicEvent)
       .filter((event): event is NonNullable<typeof event> => event !== null),
@@ -108,13 +129,7 @@ function toAdminOrder(
   events: OrderEventRow[]
 ): AdminOrder {
   const report = order.paymentReport as PaymentReport | null;
-  const snapshots: OrderItemSnapshot[] = items.map(item => ({
-    productId: item.productId,
-    names: item.names,
-    quantity: item.quantity,
-    unitPriceLak: safeLak(item.unitPriceLak),
-    lineTotalLak: safeLak(item.lineTotalLak),
-  }));
+  const snapshots = toItemSnapshots(items);
   return {
     ...toPublicOrder(order, events),
     id: order.id,
@@ -219,12 +234,28 @@ async function publicOrder(
   tx: Pick<Transaction, "select">,
   order: Order
 ): Promise<PublicOrder> {
-  const events = await tx
-    .select()
-    .from(orderEvents)
-    .where(eq(orderEvents.orderId, order.id))
-    .orderBy(asc(orderEvents.id));
-  return toPublicOrder(order, events);
+  const [events, items] = await Promise.all([
+    tx
+      .select()
+      .from(orderEvents)
+      .where(eq(orderEvents.orderId, order.id))
+      .orderBy(asc(orderEvents.id)),
+    tx
+      .select()
+      .from(orderItems)
+      .where(eq(orderItems.orderId, order.id))
+      .orderBy(asc(orderItems.productId)),
+  ]);
+  return toPublicOrder(order, events, items);
+}
+
+function ensurePaymentReportableState(order: Order) {
+  if (order.paymentState === "verified")
+    throw new OrderApiError(409, "PAYMENT_ALREADY_VERIFIED");
+  if (order.paymentState === "reported")
+    throw new OrderApiError(409, "PAYMENT_ALREADY_REPORTED");
+  if (order.paymentState !== "unpaid" && order.paymentState !== "rejected")
+    throw new OrderApiError(409, "INVALID_PAYMENT_TRANSITION");
 }
 
 export function createOrderRepository(
@@ -380,21 +411,36 @@ export function createOrderRepository(
         db.select().from(orders).where(eq(orders.reference, reference)).limit(1)
       );
       if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
-      const events = await retryRead(() =>
-        db
-          .select()
-          .from(orderEvents)
-          .where(eq(orderEvents.orderId, order.id))
-          .orderBy(asc(orderEvents.id))
-      );
-      return toPublicOrder(order, events);
+      return await publicOrder(db, order);
     } catch (error) {
       if (error instanceof OrderApiError) throw error;
       throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
     }
   }
 
-  async function reportPayment(reference: string, report: ReportPaymentInput) {
+  async function assertPaymentReportableByReference(reference: string) {
+    try {
+      const db = await database();
+      const [order] = await retryRead(() =>
+        db.select().from(orders).where(eq(orders.reference, reference)).limit(1)
+      );
+      if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
+      ensurePaymentReportableState(order);
+      return order.id;
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+
+  async function reportPayment(
+    reference: string,
+    report: Omit<ReportPaymentInput, "slip">,
+    slip?: PaymentSlip
+  ) {
+    const bankReference = report.reference?.trim() ?? "";
+    if (!bankReference && !slip)
+      throw new OrderApiError(400, "PAYMENT_REFERENCE_OR_SLIP_REQUIRED");
     const db = await database();
     try {
       return await db
@@ -406,20 +452,14 @@ export function createOrderRepository(
             .limit(1)
             .for("update");
           if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
-          if (order.paymentState === "verified")
-            throw new OrderApiError(409, "PAYMENT_ALREADY_VERIFIED");
-          if (order.paymentState === "reported")
-            throw new OrderApiError(409, "PAYMENT_ALREADY_REPORTED");
-          if (
-            order.paymentState !== "unpaid" &&
-            order.paymentState !== "rejected"
-          )
-            throw new OrderApiError(409, "INVALID_PAYMENT_TRANSITION");
+          ensurePaymentReportableState(order);
           const now = new Date();
           const paymentReport: PaymentReport = {
             ...report,
+            reference: bankReference,
             note: report.note ?? "",
             reportedAt: now.toISOString(),
+            ...(slip ? { slip } : {}),
           };
           await tx
             .update(orders)
@@ -433,7 +473,15 @@ export function createOrderRepository(
             actorOpenId: null,
             actorRole: "customer",
             // Report history is deliberately private and remains available after re-reporting.
-            note: JSON.stringify({ report: paymentReport }),
+            note: JSON.stringify({
+              report: {
+                amountLak: paymentReport.amountLak,
+                transferredAt: paymentReport.transferredAt,
+                reference: paymentReport.reference,
+                note: paymentReport.note,
+                reportedAt: paymentReport.reportedAt,
+              },
+            }),
             createdAt: now,
           });
           return {
@@ -447,6 +495,31 @@ export function createOrderRepository(
           order: await publicOrder(db, updated),
           created: false,
         }));
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+
+  async function getPaymentSlipMetadata(
+    id: string
+  ): Promise<{ orderId: string; slip: PaymentSlip }> {
+    try {
+      const db = await database();
+      const [order] = await retryRead(() =>
+        db.select().from(orders).where(eq(orders.id, id)).limit(1)
+      );
+      if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
+      const report = order.paymentReport as PaymentReport | null;
+      if (!report?.slip) throw new OrderApiError(404, "PAYMENT_SLIP_NOT_FOUND");
+      return {
+        orderId: order.id,
+        slip: {
+          key: report.slip.key,
+          mimeType: report.slip.mimeType,
+          sizeBytes: report.slip.sizeBytes,
+        },
+      };
     } catch (error) {
       if (error instanceof OrderApiError) throw error;
       throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
@@ -751,7 +824,9 @@ export function createOrderRepository(
   return {
     createOrder,
     getPublicOrder,
+    assertPaymentReportable: assertPaymentReportableByReference,
     reportPayment,
+    getPaymentSlipMetadata,
     listAdminOrders,
     getAdminOrder,
     decidePayment,
@@ -765,7 +840,9 @@ export function createOrderRepository(
 const repository = createOrderRepository();
 export const createOrder = repository.createOrder;
 export const getPublicOrder = repository.getPublicOrder;
+export const assertPaymentReportable = repository.assertPaymentReportable;
 export const reportPayment = repository.reportPayment;
+export const getPaymentSlipMetadata = repository.getPaymentSlipMetadata;
 export const listAdminOrders = repository.listAdminOrders;
 export const getAdminOrder = repository.getAdminOrder;
 export const decidePayment = repository.decidePayment;

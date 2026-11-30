@@ -168,6 +168,49 @@ describe("manual order request validation", () => {
     );
   });
 
+  it("allows a slip without inventing a bank reference and rejects malformed slip fields", () => {
+    const report = parseReportPayment({
+      amountLak: 150000,
+      transferredAt: "2026-01-02",
+      reference: "   ",
+      slip: { mimeType: "image/png", base64: "aGVsbG8=" },
+    });
+    expect(report).toEqual({
+      amountLak: 150000,
+      transferredAt: "2026-01-02T00:00:00.000Z",
+      note: "",
+      slip: { mimeType: "image/png", base64: "aGVsbG8=" },
+    });
+    expectApiError(
+      () => parseReportPayment({ amountLak: 1, transferredAt: "2026-01-02" }),
+      "PAYMENT_REFERENCE_OR_SLIP_REQUIRED"
+    );
+    expectApiError(
+      () =>
+        parseReportPayment({
+          amountLak: 1,
+          transferredAt: "2026-01-02",
+          reference: "BANK-1",
+          slip: { mimeType: "image/png; charset=utf-8", base64: "aGVsbG8=" },
+        }),
+      "UNSUPPORTED_SLIP_TYPE"
+    );
+    expectApiError(
+      () =>
+        parseReportPayment({
+          amountLak: 1,
+          transferredAt: "2026-01-02",
+          reference: "BANK-1",
+          slip: {
+            mimeType: "image/png",
+            base64: "aGVsbG8=",
+            key: "private/forged.bin",
+          },
+        }),
+      "INVALID_FIELDS"
+    );
+  });
+
   it("accepts only valid sequential-state tokens and safe shipping amounts", () => {
     expect(parseFulfillment({ state: "supplier_ordered", note: "ok" })).toEqual(
       { state: "supplier_ordered", note: "ok" }

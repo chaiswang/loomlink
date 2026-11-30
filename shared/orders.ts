@@ -43,6 +43,18 @@ export type PublicOrder = {
   createdAt: string;
   updatedAt: string;
   events: PublicOrderEvent[];
+  /** Non-PII immutable item snapshots; optional for older stored receipts. */
+  items?: OrderItemSnapshot[];
+};
+export type PaymentSlipUpload = {
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+  base64: string;
+};
+/** Backend-only object reference, never included in public order responses. */
+export type PaymentSlip = {
+  key: string;
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+  sizeBytes: number;
 };
 export type PaymentReport = {
   amountLak: number;
@@ -50,6 +62,7 @@ export type PaymentReport = {
   reference: string;
   note: string;
   reportedAt: string;
+  slip?: PaymentSlip;
 };
 export type OrderEvent = {
   id: string;
@@ -84,8 +97,10 @@ export type CreateOrderInput = {
 export type ReportPaymentInput = {
   amountLak: number;
   transferredAt: string;
-  reference: string;
+  /** Actual bank transaction ID, optional when the customer supplies a slip. */
+  reference?: string;
   note?: string;
+  slip?: PaymentSlipUpload;
 };
 export type OrderSales = {
   totalOrders: number;

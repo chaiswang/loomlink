@@ -2,10 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Check,
   Clipboard,
+  ImagePlus,
+  Info,
   Loader2,
   PackageCheck,
   Search,
   Truck,
+  X,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -17,12 +20,18 @@ import { fulfillmentStates } from "@shared/orders";
 import type { Language } from "@shared/i18n";
 import { useLanguage } from "../contexts/LanguageContext";
 import { orderText, type OrderTextKey } from "@shared/orderText";
+import OrderReceipt, { type OrderReceiptPurpose } from "./OrderReceipt";
 import {
+  encodePaymentSlip,
   getPublicOrder,
   isDefinitiveOrderRejection,
+  loadCustomerOrderContext,
   loadLastOrderReference,
+  maxPaymentSlipBytes,
   OrderApiError,
+  PaymentSlipFileError,
   reportOrderPayment,
+  type CustomerOrderContext,
 } from "../lib/orderApi";
 
 type OrderTrackingProps = {
@@ -30,6 +39,7 @@ type OrderTrackingProps = {
     reference: string;
     openPaymentReport: boolean;
     nonce: number;
+    context?: CustomerOrderContext;
   } | null;
 };
 
@@ -60,6 +70,11 @@ function formatDate(language: Language, value: string): string {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);
+}
+
+function localDateTimeValue(date: Date): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
 }
 
 function eventTitle(kind: string, language: Language): string {
@@ -99,6 +114,8 @@ export default function OrderTracking({
   const [referenceInput, setReferenceInput] = useState(initialReference ?? "");
   const [lookup, setLookup] = useState(initialReference);
   const currentLookupRef = useRef(initialReference);
+  const reportDefaultsForRef = useRef<string | null>(null);
+  const slipInputRef = useRef<HTMLInputElement>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [formError, setFormError] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
@@ -108,11 +125,21 @@ export default function OrderTracking({
     useState(false);
   const [reportError, setReportError] = useState(false);
   const [reportSuccess, setReportSuccess] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [receiptPurpose, setReceiptPurpose] =
+    useState<OrderReceiptPurpose>("order");
   const [amountLak, setAmountLak] = useState("");
   const [transferredAt, setTransferredAt] = useState("");
   const [transferReference, setTransferReference] = useState("");
   const [transferNote, setTransferNote] = useState("");
   const [copied, setCopied] = useState(false);
+  const [customerContext, setCustomerContext] =
+    useState<CustomerOrderContext | null>(() =>
+      initialReference ? loadCustomerOrderContext(initialReference) : null
+    );
+  const [selectedSlip, setSelectedSlip] = useState<File | null>(null);
+  const [slipError, setSlipError] = useState<OrderTextKey | null>(null);
+  const [slipPreviewUrl, setSlipPreviewUrl] = useState<string | null>(null);
 
   const queryKey = ["public-order", lookup, reloadToken] as const;
   const query = useQuery({
@@ -130,6 +157,9 @@ export default function OrderTracking({
     setTransferredAt("");
     setTransferReference("");
     setTransferNote("");
+    setSelectedSlip(null);
+    setSlipError(null);
+    if (slipInputRef.current) slipInputRef.current.value = "";
   }
 
   function resetReportState() {
@@ -139,14 +169,36 @@ export default function OrderTracking({
     setReportNeedsReconciliation(false);
     setReportError(false);
     setReportSuccess(false);
+    setReceiptOpen(false);
+    setCustomerContext(null);
+    reportDefaultsForRef.current = null;
     clearReportFields();
   }
 
   function changeOrderLookup(reference: string) {
     if (reference !== currentLookupRef.current) resetReportState();
     currentLookupRef.current = reference;
+    setCustomerContext(loadCustomerOrderContext(reference));
     setLookup(reference);
   }
+
+  useEffect(() => {
+    if (!selectedSlip) {
+      setSlipPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(selectedSlip);
+    setSlipPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedSlip]);
+
+  useEffect(() => {
+    if (!reportOpen || !query.data) return;
+    if (reportDefaultsForRef.current === query.data.reference) return;
+    reportDefaultsForRef.current = query.data.reference;
+    setAmountLak(String(query.data.subtotalLak));
+    setTransferredAt(localDateTimeValue(new Date()));
+  }, [reportOpen, query.data]);
 
   async function reconcileReport(
     reference: string,
@@ -162,9 +214,11 @@ export default function OrderTracking({
           refreshed.order.paymentState === "verified";
         setReportNeedsReconciliation(false);
         setReportError(!alreadyReceived);
-        setReportSuccess(refreshed.order.paymentState === "reported");
+        setReportSuccess(alreadyReceived);
         if (alreadyReceived) {
           setReportOpen(false);
+          setReceiptPurpose("payment");
+          setReceiptOpen(true);
           clearReportFields();
         }
       }
@@ -183,8 +237,15 @@ export default function OrderTracking({
     const normalized = navigationRequest.reference.trim().toUpperCase();
     setReferenceInput(normalized);
     setFormError("");
+    setReceiptOpen(false);
     const sameLookup = normalized === currentLookupRef.current;
     if (!sameLookup) changeOrderLookup(normalized);
+    else
+      setCustomerContext(
+        navigationRequest.context ?? loadCustomerOrderContext(normalized)
+      );
+    if (navigationRequest.context)
+      setCustomerContext(navigationRequest.context);
     setReportOpen(navigationRequest.openPaymentReport);
     setReportError(false);
     setReportSuccess(false);
@@ -199,6 +260,7 @@ export default function OrderTracking({
 
   function lookupOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (reporting) return;
     const normalized = referenceInput.trim().toUpperCase();
     if (!referencePattern.test(normalized)) {
       setFormError(orderText(language, "invalidReference"));
@@ -214,34 +276,54 @@ export default function OrderTracking({
   async function submitReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!order || !canReport || reporting) return;
+    const slip = selectedSlip;
+    if (!slip) {
+      setSlipError("slipRequired");
+      return;
+    }
+    const amount = Number(amountLak);
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      setReportError(true);
+      return;
+    }
     const date = new Date(transferredAt);
     if (!Number.isFinite(date.getTime())) {
       setReportError(true);
       return;
     }
-    const payload: ReportPaymentInput = {
-      amountLak: Number(amountLak),
-      transferredAt: date.toISOString(),
-      reference: transferReference.trim(),
-      note: transferNote.trim() || undefined,
-    };
     setReporting(true);
     setReportError(false);
     setReportSuccess(false);
     const reportReference = order.reference;
     try {
+      const slipUpload = await encodePaymentSlip(slip);
+      if (currentLookupRef.current !== reportReference || selectedSlip !== slip)
+        return;
+      const payload: ReportPaymentInput = {
+        amountLak: amount,
+        transferredAt: date.toISOString(),
+        reference: transferReference.trim() || undefined,
+        note: transferNote.trim() || undefined,
+        slip: slipUpload,
+      };
       const response = await reportOrderPayment(reportReference, payload);
       queryClient.setQueryData(queryKey, response.order);
       if (currentLookupRef.current === reportReference) {
         setReportOpen(false);
         setReportSuccess(true);
+        setReceiptPurpose("payment");
+        setReceiptOpen(true);
         clearReportFields();
       }
     } catch (error) {
-      if (currentLookupRef.current === reportReference) setReportError(true);
+      if (currentLookupRef.current === reportReference) {
+        if (error instanceof PaymentSlipFileError) setSlipError(error.code);
+        setReportError(true);
+      }
       if (
-        !isDefinitiveOrderRejection(error) ||
-        (error instanceof OrderApiError && error.status === 409)
+        !(error instanceof PaymentSlipFileError) &&
+        (!isDefinitiveOrderRejection(error) ||
+          (error instanceof OrderApiError && error.status === 409))
       ) {
         if (currentLookupRef.current === reportReference)
           setReportNeedsReconciliation(true);
@@ -292,6 +374,7 @@ export default function OrderTracking({
                 autoComplete="off"
                 maxLength={35}
                 value={referenceInput}
+                disabled={reporting}
                 onChange={event =>
                   setReferenceInput(event.target.value.toUpperCase())
                 }
@@ -302,7 +385,7 @@ export default function OrderTracking({
             <button
               className="button button-orange"
               type="submit"
-              disabled={query.isFetching}
+              disabled={query.isFetching || reporting}
             >
               {query.isFetching ? (
                 <Loader2 size={16} className="spin" />
@@ -353,16 +436,34 @@ export default function OrderTracking({
                   <span>{orderText(language, "orderReference")}</span>
                   <strong>{order.reference}</strong>
                 </div>
-                <button
-                  className="order-copy-button"
-                  type="button"
-                  onClick={() => void copyReference()}
-                >
-                  <Clipboard size={15} />
-                  {copied
-                    ? orderText(language, "copied")
-                    : orderText(language, "copyReference")}
-                </button>
+                <div className="order-private-actions">
+                  <button
+                    className="order-copy-button"
+                    type="button"
+                    onClick={() => void copyReference()}
+                  >
+                    <Clipboard size={15} />
+                    {copied
+                      ? orderText(language, "copied")
+                      : orderText(language, "copyReference")}
+                  </button>
+                  <button
+                    className="order-copy-button"
+                    type="button"
+                    onClick={() => {
+                      setReceiptPurpose(
+                        order.paymentState === "reported" ||
+                          order.paymentState === "verified"
+                          ? "payment"
+                          : "order"
+                      );
+                      setReceiptOpen(true);
+                    }}
+                  >
+                    <PackageCheck size={15} />
+                    {orderText(language, "viewReceipt")}
+                  </button>
+                </div>
               </div>
               <p className="order-privacy-warning">
                 {orderText(language, "referenceCapabilityWarning")}
@@ -398,7 +499,12 @@ export default function OrderTracking({
               )}
               {reportSuccess && (
                 <p className="order-status-notice">
-                  {orderText(language, "reportSent")}
+                  {orderText(
+                    language,
+                    order.paymentState === "verified"
+                      ? "paymentVerifiedNote"
+                      : "reportSent"
+                  )}
                 </p>
               )}
               <section
@@ -511,7 +617,7 @@ export default function OrderTracking({
                   <button
                     className="button button-outline"
                     type="button"
-                    disabled={!canReport}
+                    disabled={!canReport || reporting}
                     onClick={() => setReportOpen(value => !value)}
                   >
                     {orderText(language, "reportTransfer")}
@@ -545,11 +651,93 @@ export default function OrderTracking({
                     {orderText(language, "refreshOrderStatus")}
                   </button>
                 )}
-                {reportOpen && canReport && (
+                {reportOpen && canReport && !receiptOpen && (
                   <form
                     className="order-report-form"
                     onSubmit={event => void submitReport(event)}
                   >
+                    <label className="order-field order-report-reference">
+                      <span>{orderText(language, "orderReference")}</span>
+                      <input type="text" value={order.reference} readOnly />
+                    </label>
+                    <p className="order-auto-filled-notice">
+                      <Info size={16} aria-hidden="true" />
+                      {orderText(language, "autoFilledInfo")}
+                    </p>
+                    <section
+                      className="order-report-context"
+                      aria-label={orderText(language, "orderSummary")}
+                    >
+                      <h4>{orderText(language, "orderSummary")}</h4>
+                      {order.items && order.items.length > 0 && (
+                        <ul>
+                          {order.items.map((item, index) => (
+                            <li key={`${item.productId}-${index}`}>
+                              <span>
+                                {item.names[language]}{" "}
+                                <small>× {item.quantity}</small>
+                              </span>
+                              <strong>
+                                {formatLak(language, item.lineTotalLak)}
+                              </strong>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <dl>
+                        <div>
+                          <dt>{orderText(language, "productSubtotal")}</dt>
+                          <dd>{formatLak(language, order.subtotalLak)}</dd>
+                        </div>
+                        <div>
+                          <dt>{orderText(language, "shippingAmount")}</dt>
+                          <dd>
+                            {order.shippingLak === null
+                              ? orderText(language, "shippingNotSet")
+                              : formatLak(language, order.shippingLak)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{orderText(language, "paymentState")}</dt>
+                          <dd>{orderText(language, order.paymentState)}</dd>
+                        </div>
+                        <div>
+                          <dt>{orderText(language, "fulfillmentState")}</dt>
+                          <dd>
+                            {orderText(
+                              language,
+                              fulfillmentTitles[order.fulfillmentState]
+                            )}
+                          </dd>
+                        </div>
+                      </dl>
+                    </section>
+                    {customerContext && !receiptOpen ? (
+                      <section
+                        className="order-report-customer-context"
+                        aria-label={orderText(language, "deliveryDetailsSaved")}
+                      >
+                        <h4>{orderText(language, "deliveryDetailsSaved")}</h4>
+                        <dl>
+                          <div>
+                            <dt>{orderText(language, "customerName")}</dt>
+                            <dd>{customerContext.customerName}</dd>
+                          </div>
+                          <div>
+                            <dt>{orderText(language, "contact")}</dt>
+                            <dd>{customerContext.contact}</dd>
+                          </div>
+                          <div>
+                            <dt>{orderText(language, "deliveryAddress")}</dt>
+                            <dd>{customerContext.deliveryAddress}</dd>
+                          </div>
+                        </dl>
+                      </section>
+                    ) : (
+                      <p className="order-context-note">
+                        {orderText(language, "deliveryDetailsSaved")}
+                      </p>
+                    )}
                     <label className="order-field">
                       <span>{orderText(language, "transferAmount")}</span>
                       <input
@@ -559,6 +747,7 @@ export default function OrderTracking({
                         step="1"
                         required
                         value={amountLak}
+                        disabled={reporting}
                         onChange={event => setAmountLak(event.target.value)}
                       />
                     </label>
@@ -568,16 +757,22 @@ export default function OrderTracking({
                         type="datetime-local"
                         required
                         value={transferredAt}
+                        disabled={reporting}
                         onChange={event => setTransferredAt(event.target.value)}
                       />
                     </label>
+                    <p className="order-report-auto-fill-hint">
+                      {orderText(language, "autoFillHint")}
+                    </p>
                     <label className="order-field">
-                      <span>{orderText(language, "transferReference")}</span>
+                      <span>
+                        {orderText(language, "bankReferenceOptional")}
+                      </span>
                       <input
                         type="text"
                         maxLength={160}
-                        required
                         value={transferReference}
+                        disabled={reporting}
                         onChange={event =>
                           setTransferReference(event.target.value)
                         }
@@ -589,9 +784,81 @@ export default function OrderTracking({
                         rows={2}
                         maxLength={1000}
                         value={transferNote}
+                        disabled={reporting}
                         onChange={event => setTransferNote(event.target.value)}
                       />
                     </label>
+                    <div className="order-field order-slip-field">
+                      <label htmlFor="order-slip-file">
+                        <ImagePlus size={16} aria-hidden="true" />
+                        {orderText(language, "slipImage")}
+                      </label>
+                      <input
+                        ref={slipInputRef}
+                        id="order-slip-file"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={reporting}
+                        onChange={event => {
+                          const file = event.currentTarget.files?.[0] ?? null;
+                          setSlipError(null);
+                          if (!file) {
+                            setSelectedSlip(null);
+                            return;
+                          }
+                          if (
+                            !["image/jpeg", "image/png", "image/webp"].includes(
+                              file.type
+                            )
+                          ) {
+                            setSelectedSlip(null);
+                            setSlipError("slipInvalid");
+                            event.currentTarget.value = "";
+                          } else if (file.size > maxPaymentSlipBytes) {
+                            setSelectedSlip(null);
+                            setSlipError("slipTooLarge");
+                            event.currentTarget.value = "";
+                          } else if (file.size <= 0) {
+                            setSelectedSlip(null);
+                            setSlipError("slipInvalid");
+                            event.currentTarget.value = "";
+                          } else {
+                            setSelectedSlip(file);
+                          }
+                        }}
+                      />
+                      <small>{orderText(language, "slipHint")}</small>
+                      {slipPreviewUrl && selectedSlip && (
+                        <div className="order-slip-preview">
+                          <img
+                            src={slipPreviewUrl}
+                            alt={orderText(language, "slipPreview")}
+                          />
+                          <button
+                            type="button"
+                            className="button button-outline"
+                            disabled={reporting}
+                            onClick={() => {
+                              setSelectedSlip(null);
+                              setSlipError(null);
+                              if (slipInputRef.current)
+                                slipInputRef.current.value = "";
+                            }}
+                          >
+                            <X size={15} />
+                            {orderText(language, "removeSlip")}
+                          </button>
+                        </div>
+                      )}
+                      {slipError && (
+                        <span
+                          className="order-error order-slip-error"
+                          role="alert"
+                        >
+                          {orderText(language, slipError)}
+                        </span>
+                      )}
+                    </div>
                     <p className="order-report-warning">
                       {orderText(language, "manualVerificationWarning")}
                     </p>
@@ -603,7 +870,7 @@ export default function OrderTracking({
                       {reporting && <Loader2 size={16} className="spin" />}
                       {reporting
                         ? orderText(language, "sendingReport")
-                        : orderText(language, "sendReport")}
+                        : orderText(language, "confirmTransfer")}
                     </button>
                   </form>
                 )}
@@ -612,6 +879,14 @@ export default function OrderTracking({
           )}
         </div>
       </div>
+      {order && (
+        <OrderReceipt
+          open={receiptOpen}
+          order={order}
+          purpose={receiptPurpose}
+          onClose={() => setReceiptOpen(false)}
+        />
+      )}
     </section>
   );
 }

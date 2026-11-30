@@ -10,6 +10,7 @@ import {
   varchar,
 } from "drizzle-orm/mysql-core";
 import type { Language } from "../shared/i18n";
+import type { PaymentSlip } from "../shared/orders";
 
 export type LocalizedProductText = Record<Language, string>;
 export type ProductPriceTiers = [number, number, number, number];
@@ -73,6 +74,7 @@ export type StoredPaymentReport = {
   reference: string;
   note: string;
   reportedAt: string;
+  slip?: PaymentSlip;
 };
 
 export const orders = mysqlTable("orders", {

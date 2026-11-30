@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { orderText, type OrderTextKey } from "./orderText";
 import type { Language } from "./i18n";
+import { orderReceiptText } from "./orderReceiptText";
 
 const statusKeys: OrderTextKey[] = [
   "paymentState",
@@ -31,5 +32,15 @@ describe("order text dictionary", () => {
     expect(orderText("lo", "unpaid")).not.toBe(orderText("en", "unpaid"));
     expect(orderText("th", "delivered")).not.toBe(orderText("en", "delivered"));
     expect(orderText("vi", "reported")).not.toBe(orderText("en", "reported"));
+  });
+  it("provides every receipt, autofill and image-slip label in all four languages", () => {
+    const keys = Object.keys(orderReceiptText.en) as OrderTextKey[];
+    for (const language of languages) {
+      for (const key of keys) {
+        expect(orderText(language, key).trim().length).toBeGreaterThan(0);
+      }
+    }
+    expect(orderText("th", "saveOrderReminder")).toContain("แคปหน้าจอ");
+    expect(orderText("th", "paymentReceiptTitle")).toBe("ได้รับแจ้งโอนแล้ว");
   });
 });

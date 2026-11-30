@@ -29,6 +29,7 @@ import {
   updateAdminShipping,
 } from "../lib/adminApi";
 import { orderAdminText as t, orderStateText } from "../lib/orderAdminText";
+import AdminPaymentSlip from "./AdminPaymentSlip";
 
 type Props = { language: Language; role: AccountRole };
 type Decision = "verified" | "rejected";
@@ -505,7 +506,7 @@ export default function AdminOrders({ language, role }: Props) {
                       </div>
                       <div>
                         <dt>{t(language, "transferReference")}</dt>
-                        <dd>{order.paymentReport.reference}</dd>
+                        <dd>{order.paymentReport.reference || "—"}</dd>
                       </div>
                       <div>
                         <dt>{t(language, "reportedAt")}</dt>
@@ -523,6 +524,15 @@ export default function AdminOrders({ language, role }: Props) {
                       {t(language, "noTransfer")}
                     </p>
                   )}
+                  {order.paymentReport?.slip ? (
+                    <AdminPaymentSlip
+                      key={`${order.id}:${order.paymentReport.slip.key}`}
+                      orderId={order.id}
+                      language={language}
+                    />
+                  ) : order.paymentReport ? (
+                    <p className="oa-inline-note">{t(language, "noSlip")}</p>
+                  ) : null}
                   {order.paymentState === "reported" && canReview && (
                     <div className="oa-decision-buttons">
                       <button

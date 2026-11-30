@@ -23,6 +23,12 @@ const UUID_PATTERN =
 const PRODUCT_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_LINES = 20;
+const MAX_PAYMENT_SLIP_BASE64_LENGTH = Math.ceil((5 * 1024 * 1024) / 3) * 4;
+const PAYMENT_SLIP_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -135,7 +141,7 @@ export function parseCreateOrder(value: unknown): CreateOrderInput {
 
 export function parseReportPayment(value: unknown): ReportPaymentInput {
   if (!isRecord(value)) invalid("payment_report");
-  onlyKeys(value, ["amountLak", "transferredAt", "reference", "note"]);
+  onlyKeys(value, ["amountLak", "transferredAt", "reference", "note", "slip"]);
   if (
     !Number.isSafeInteger(value.amountLak) ||
     (value.amountLak as number) <= 0
@@ -168,11 +174,43 @@ export function parseReportPayment(value: unknown): ReportPaymentInput {
   }
   if (date.getTime() > Date.now())
     throw new OrderApiError(400, "TRANSFER_DATE_IN_FUTURE");
+  let reference: string | undefined;
+  if (value.reference !== undefined) {
+    reference = boundedText(value.reference, "transfer_reference", 160, false);
+    if (!reference) reference = undefined;
+  }
+  let slip: ReportPaymentInput["slip"];
+  if (value.slip !== undefined) {
+    if (!isRecord(value.slip)) invalid("payment_slip");
+    onlyKeys(value.slip, ["mimeType", "base64"]);
+    if (
+      typeof value.slip.mimeType !== "string" ||
+      !PAYMENT_SLIP_MIME_TYPES.includes(
+        value.slip.mimeType as (typeof PAYMENT_SLIP_MIME_TYPES)[number]
+      )
+    ) {
+      throw new OrderApiError(415, "UNSUPPORTED_SLIP_TYPE");
+    }
+    if (typeof value.slip.base64 !== "string" || !value.slip.base64) {
+      invalid("payment_slip_data");
+    }
+    if (value.slip.base64.length > MAX_PAYMENT_SLIP_BASE64_LENGTH) {
+      throw new OrderApiError(413, "SLIP_TOO_LARGE");
+    }
+    slip = {
+      mimeType: value.slip.mimeType as (typeof PAYMENT_SLIP_MIME_TYPES)[number],
+      base64: value.slip.base64,
+    };
+  }
+  if (!reference && !slip) {
+    throw new OrderApiError(400, "PAYMENT_REFERENCE_OR_SLIP_REQUIRED");
+  }
   return {
     amountLak: value.amountLak as number,
     transferredAt: date.toISOString(),
-    reference: boundedText(value.reference, "transfer_reference", 160),
+    ...(reference ? { reference } : {}),
     note: boundedText(value.note ?? "", "payment_note", 1000, false),
+    ...(slip ? { slip } : {}),
   };
 }
 

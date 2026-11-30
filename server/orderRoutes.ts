@@ -11,16 +11,19 @@ import { sdk } from "./_core/sdk";
 import { isDatabaseConfigured } from "./db";
 import {
   advanceFulfillment,
+  assertPaymentReportable,
   changeStaffRole,
   createOrder,
   decidePayment,
   getAdminOrder,
+  getPaymentSlipMetadata,
   getPublicOrder,
   listAdminOrders,
   listStaff,
   reportPayment,
   updateShipping,
 } from "./orderRepository";
+import { getPaymentSlipImage, uploadPaymentSlip } from "./paymentSlips";
 import {
   OrderApiError,
   parseAdminOrderQuery,
@@ -39,6 +42,7 @@ interface OrderRequest extends Request {
 }
 
 const JSON_BODY_LIMIT = "256kb";
+const PAYMENT_REPORT_JSON_BODY_LIMIT = "8mb";
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMITS = { create: 10, report: 12, lookup: 90 } as const;
 const MAX_RATE_KEYS = 5_000;
@@ -131,22 +135,24 @@ function requireMutationHeader(
   };
 }
 
-function parseJsonBody(req: Request, res: Response, next: NextFunction) {
-  if (!req.is(["application/json", "application/*+json"])) {
-    sendError(res, 415, "JSON_REQUIRED");
-    return;
-  }
-  express.json({ limit: JSON_BODY_LIMIT })(req, res, error => {
-    if (!error) return next();
-    const parserError = error as { type?: string };
-    sendError(
-      res,
-      parserError.type === "entity.too.large" ? 413 : 400,
-      parserError.type === "entity.too.large"
-        ? "REQUEST_TOO_LARGE"
-        : "INVALID_JSON"
-    );
-  });
+function parseJsonBody(limit = JSON_BODY_LIMIT) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.is(["application/json", "application/*+json"])) {
+      sendError(res, 415, "JSON_REQUIRED");
+      return;
+    }
+    express.json({ limit })(req, res, error => {
+      if (!error) return next();
+      const parserError = error as { type?: string };
+      sendError(
+        res,
+        parserError.type === "entity.too.large" ? 413 : 400,
+        parserError.type === "entity.too.large"
+          ? "REQUEST_TOO_LARGE"
+          : "INVALID_JSON"
+      );
+    });
+  };
 }
 
 function clientAddress(req: Request) {
@@ -193,7 +199,7 @@ export function registerOrderRoutes(app: Express) {
     "/api/orders",
     publicBurstLimit("create"),
     requireMutationHeader("X-LoomLink-Order"),
-    parseJsonBody,
+    parseJsonBody(),
     asyncRoute(async (req, res) => {
       const result = await createOrder(parseCreateOrder(req.body));
       res
@@ -217,11 +223,15 @@ export function registerOrderRoutes(app: Express) {
     "/api/orders/:reference/payment-report",
     publicBurstLimit("report"),
     requireMutationHeader("X-LoomLink-Order"),
-    parseJsonBody,
+    parseJsonBody(PAYMENT_REPORT_JSON_BODY_LIMIT),
     asyncRoute(async (req, res) => {
       const reference = parseOrderReference(req.params.reference);
-      const report = parseReportPayment(req.body);
-      const result = await reportPayment(reference, report);
+      const { slip: upload, ...report } = parseReportPayment(req.body);
+      const orderId = await assertPaymentReportable(reference);
+      const slip = upload
+        ? await uploadPaymentSlip(upload, orderId)
+        : undefined;
+      const result = await reportPayment(reference, report, slip);
       res.set("Cache-Control", "no-store").json({ order: result.order });
     })
   );
@@ -247,11 +257,38 @@ export function registerOrderRoutes(app: Express) {
     })
   );
 
+  app.get(
+    "/api/admin/orders/:id/payment-slip",
+    requireRoles(["staff", "admin"]),
+    asyncRoute(async (req, res) => {
+      const { orderId, slip } = await getPaymentSlipMetadata(
+        parseOrderId(req.params.id)
+      );
+      const image = await getPaymentSlipImage(slip, orderId);
+      const extension =
+        image.mimeType === "image/jpeg"
+          ? "jpg"
+          : image.mimeType === "image/png"
+            ? "png"
+            : "webp";
+      res
+        .set({
+          "Cache-Control": "private, no-store",
+          Pragma: "no-cache",
+          Expires: "0",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Type": image.mimeType,
+          "Content-Disposition": `inline; filename="payment-slip.${extension}"`,
+        })
+        .send(image.data);
+    })
+  );
+
   app.post(
     "/api/admin/orders/:id/payment",
     requireRoles(["staff", "admin"]),
     requireMutationHeader("X-LoomLink-Admin"),
-    parseJsonBody,
+    parseJsonBody(),
     asyncRoute(async (req, res) => {
       const decision = parsePaymentDecision(req.body);
       const order = await decidePayment(
@@ -268,7 +305,7 @@ export function registerOrderRoutes(app: Express) {
     "/api/admin/orders/:id/fulfillment",
     requireRoles(["staff", "admin"]),
     requireMutationHeader("X-LoomLink-Admin"),
-    parseJsonBody,
+    parseJsonBody(),
     asyncRoute(async (req, res) => {
       const input = parseFulfillment(req.body);
       const order = await advanceFulfillment(
@@ -285,7 +322,7 @@ export function registerOrderRoutes(app: Express) {
     "/api/admin/orders/:id/shipping",
     requireRoles(["staff", "admin"]),
     requireMutationHeader("X-LoomLink-Admin"),
-    parseJsonBody,
+    parseJsonBody(),
     asyncRoute(async (req, res) => {
       const input = parseShipping(req.body);
       const order = await updateShipping(
@@ -323,7 +360,7 @@ export function registerOrderRoutes(app: Express) {
     "/api/admin/staff/:id",
     requireRoles(["admin"]),
     requireMutationHeader("X-LoomLink-Admin"),
-    parseJsonBody,
+    parseJsonBody(),
     asyncRoute(async (req, res) => {
       const id = Number(req.params.id);
       if (!Number.isSafeInteger(id) || id <= 0)

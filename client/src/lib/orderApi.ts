@@ -1,5 +1,7 @@
 import type {
   CreateOrderInput,
+  OrderItemSnapshot,
+  PaymentSlipUpload,
   PublicOrder,
   ReportPaymentInput,
 } from "@shared/orders";
@@ -8,8 +10,14 @@ import { paymentStates, fulfillmentStates } from "@shared/orders";
 
 export const pendingOrderStorageKey = "loomlink-pending-order";
 export const savedOrderReferenceStorageKey = "loomlink-last-order-reference";
+export const maxPaymentSlipBytes = 5 * 1024 * 1024;
+const customerOrderContextKey = "loomlink-order-context:";
 const orderMutationHeader = "X-LoomLink-Order";
 const orderReferencePattern = /^LL-[0-9A-F]{32}$/;
+const slipMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+// A completed/definitively rejected request must not become pending again if
+// sessionStorage removal fails. This page-only guard contains keys, never PII.
+const discardedPendingKeys = new Set<string>();
 
 type PublicOrderEnvelope = { order: PublicOrder };
 type Fetcher = (
@@ -18,6 +26,17 @@ type Fetcher = (
 ) => Promise<Response>;
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type CreateOrderPayload = Omit<CreateOrderInput, "idempotencyKey">;
+export type CustomerOrderContext = Pick<
+  CreateOrderInput,
+  "customerName" | "contact" | "deliveryAddress"
+>;
+
+export class PaymentSlipFileError extends Error {
+  constructor(public code: "slipInvalid" | "slipTooLarge") {
+    super(code);
+    this.name = "PaymentSlipFileError";
+  }
+}
 
 export class OrderApiError extends Error {
   constructor(
@@ -43,6 +62,99 @@ export function isDefinitiveOrderRejection(error: unknown): boolean {
 
 function browserSessionStorage(): StorageLike {
   return window.sessionStorage;
+}
+
+/** Best-effort private context for this tab/device; never writes customer PII to localStorage. */
+export function saveCustomerOrderContext(
+  reference: string,
+  context: CustomerOrderContext,
+  storage?: StorageLike
+): void {
+  if (!orderReferencePattern.test(reference)) return;
+  try {
+    const target = storage ?? browserSessionStorage();
+    target.setItem(
+      `${customerOrderContextKey}${reference}`,
+      JSON.stringify({
+        customerName: context.customerName,
+        contact: context.contact,
+        deliveryAddress: context.deliveryAddress,
+      })
+    );
+  } catch {
+    // Order success must not depend on best-effort private context storage.
+  }
+}
+
+export function loadCustomerOrderContext(
+  reference: string,
+  storage?: StorageLike
+): CustomerOrderContext | null {
+  if (!orderReferencePattern.test(reference)) return null;
+  try {
+    const raw = (storage ?? browserSessionStorage()).getItem(
+      `${customerOrderContextKey}${reference}`
+    );
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object") return null;
+    const context = value as Partial<CustomerOrderContext>;
+    return typeof context.customerName === "string" &&
+      context.customerName.length <= 120 &&
+      typeof context.contact === "string" &&
+      context.contact.length <= 120 &&
+      typeof context.deliveryAddress === "string" &&
+      context.deliveryAddress.length <= 1000
+      ? {
+          customerName: context.customerName,
+          contact: context.contact,
+          deliveryAddress: context.deliveryAddress,
+        }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Encode a single already-selected image after validating its declared type and bounded size. */
+export async function encodePaymentSlip(
+  file: Pick<File, "type" | "size" | "arrayBuffer">
+): Promise<PaymentSlipUpload> {
+  if (!slipMimeTypes.has(file.type))
+    throw new PaymentSlipFileError("slipInvalid");
+  if (!Number.isSafeInteger(file.size) || file.size <= 0)
+    throw new PaymentSlipFileError("slipInvalid");
+  if (file.size > maxPaymentSlipBytes)
+    throw new PaymentSlipFileError("slipTooLarge");
+
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await file.arrayBuffer();
+  } catch {
+    throw new PaymentSlipFileError("slipInvalid");
+  }
+  if (
+    buffer.byteLength !== file.size ||
+    buffer.byteLength > maxPaymentSlipBytes
+  )
+    throw new PaymentSlipFileError(
+      buffer.byteLength > maxPaymentSlipBytes ? "slipTooLarge" : "slipInvalid"
+    );
+
+  const bytes = new Uint8Array(buffer);
+  const chunks: string[] = [];
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    const end = Math.min(offset + chunkSize, bytes.length);
+    let binary = "";
+    for (let index = offset; index < end; index += 1)
+      binary += String.fromCharCode(bytes[index]);
+    chunks.push(binary);
+  }
+  return {
+    mimeType: file.type as PaymentSlipUpload["mimeType"],
+    base64: btoa(chunks.join("")),
+  };
 }
 
 /** Best-effort persistence of the private reference only; customer details never enter localStorage. */
@@ -117,6 +229,34 @@ function canonicalPayload(
   });
 }
 
+function isOrderItemSnapshot(value: unknown): value is OrderItemSnapshot {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<OrderItemSnapshot>;
+  if (
+    typeof item.productId !== "string" ||
+    item.productId.length === 0 ||
+    item.productId.length > 80 ||
+    !Number.isSafeInteger(item.quantity) ||
+    item.quantity! <= 0 ||
+    !Number.isSafeInteger(item.unitPriceLak) ||
+    item.unitPriceLak! <= 0 ||
+    !Number.isSafeInteger(item.lineTotalLak) ||
+    item.lineTotalLak! <= 0 ||
+    !Number.isSafeInteger(item.unitPriceLak! * item.quantity!) ||
+    item.unitPriceLak! * item.quantity! !== item.lineTotalLak ||
+    !item.names ||
+    typeof item.names !== "object"
+  )
+    return false;
+  const names = item.names as Record<string, unknown>;
+  return (["lo", "th", "en", "vi"] as const).every(
+    language =>
+      typeof names[language] === "string" &&
+      names[language].length > 0 &&
+      names[language].length <= 250
+  );
+}
+
 function newIdempotencyKey(): string {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   if (!globalThis.crypto?.getRandomValues)
@@ -149,7 +289,10 @@ export function loadPendingOrderRequest(
     );
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    return isCreateOrderInput(parsed) ? parsed : null;
+    return isCreateOrderInput(parsed) &&
+      !discardedPendingKeys.has(parsed.idempotencyKey)
+      ? parsed
+      : null;
   } catch (error) {
     throw storageError(error);
   }
@@ -168,6 +311,7 @@ export function savePendingOrderRequest(
         const previous: unknown = JSON.parse(raw);
         if (
           isCreateOrderInput(previous) &&
+          !discardedPendingKeys.has(previous.idempotencyKey) &&
           canonicalPayload(previous) === canonicalPayload(payload)
         ) {
           return previous;
@@ -192,6 +336,9 @@ export function clearPendingOrderRequest(
   idempotencyKey: string,
   storage?: StorageLike
 ): void {
+  // Callers clear only after an authoritative success or definitive rejection,
+  // never for network/5xx/malformed-success outcomes that still need reconciliation.
+  discardedPendingKeys.add(idempotencyKey);
   try {
     const target = storage ?? browserSessionStorage();
     const raw = target.getItem(pendingOrderStorageKey);
@@ -216,7 +363,7 @@ function isPublicOrderEnvelope(value: unknown): value is PublicOrderEnvelope {
   if (!value || typeof value !== "object" || !("order" in value)) return false;
   const order = value.order as Partial<PublicOrder> | null;
   if (!order || typeof order !== "object") return false;
-  return (
+  const baseIsValid =
     typeof order.reference === "string" &&
     orderReferencePattern.test(order.reference) &&
     paymentStates.includes(order.paymentState!) &&
@@ -231,7 +378,22 @@ function isPublicOrderEnvelope(value: unknown): value is PublicOrderEnvelope {
     Number.isFinite(Date.parse(order.createdAt)) &&
     typeof order.updatedAt === "string" &&
     Number.isFinite(Date.parse(order.updatedAt)) &&
-    Array.isArray(order.events)
+    Array.isArray(order.events);
+  if (!baseIsValid) return false;
+  if (order.items === undefined) return true;
+  if (!Array.isArray(order.items) || !order.items.every(isOrderItemSnapshot))
+    return false;
+  const snapshots = order.items as OrderItemSnapshot[];
+  const snapshotCount = snapshots.reduce((sum, item) => sum + item.quantity, 0);
+  const snapshotSubtotal = snapshots.reduce(
+    (sum, item) => sum + item.lineTotalLak,
+    0
+  );
+  return (
+    Number.isSafeInteger(snapshotCount) &&
+    Number.isSafeInteger(snapshotSubtotal) &&
+    snapshotCount === order.itemCount &&
+    snapshotSubtotal === order.subtotalLak
   );
 }
 

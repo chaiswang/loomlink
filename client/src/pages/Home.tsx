@@ -53,6 +53,7 @@ import {
 } from "@shared/shop";
 import { orderMessage, bookingMessage } from "@shared/messages";
 import { orderText } from "@shared/orderText";
+import type { CustomerOrderContext } from "../lib/orderApi";
 
 export type ContactIntent =
   | { kind: "general" }
@@ -71,6 +72,7 @@ export default function Home() {
     reference: string;
     openPaymentReport: boolean;
     nonce: number;
+    context?: CustomerOrderContext;
   } | null>(null);
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -647,12 +649,13 @@ export default function Home() {
         items={activeCart}
         products={productData}
         onCreated={() => setCart([])}
-        onTrack={reference => {
+        onTrack={(reference, context) => {
           setCheckoutOpen(false);
           setTrackingLaunch({
             reference,
             openPaymentReport: true,
             nonce: Date.now(),
+            context,
           });
         }}
       />

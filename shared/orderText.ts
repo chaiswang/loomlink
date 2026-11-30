@@ -1,6 +1,8 @@
 import type { Language } from "./i18n";
+import { orderReceiptText } from "./orderReceiptText";
 
 const en = {
+  ...orderReceiptText.en,
   beginCheckout: "Checkout",
   checkoutTitle: "Place your order",
   checkoutIntro:
@@ -105,6 +107,7 @@ export type OrderTextKey = keyof typeof en;
 type OrderDictionary = Record<OrderTextKey, string>;
 
 const lo: OrderDictionary = {
+  ...orderReceiptText.lo,
   beginCheckout: "ດຳເນີນການສັ່ງຊື້",
   checkoutTitle: "ສົ່ງຄຳສັ່ງຊື້",
   checkoutIntro:
@@ -201,6 +204,7 @@ const lo: OrderDictionary = {
 };
 
 const th: OrderDictionary = {
+  ...orderReceiptText.th,
   beginCheckout: "ดำเนินการสั่งซื้อ",
   checkoutTitle: "สั่งซื้อสินค้า",
   checkoutIntro:
@@ -296,6 +300,7 @@ const th: OrderDictionary = {
 };
 
 const vi: OrderDictionary = {
+  ...orderReceiptText.vi,
   beginCheckout: "Tiến hành đặt hàng",
   checkoutTitle: "Đặt đơn hàng",
   checkoutIntro:

@@ -6,8 +6,10 @@ import {
   type PaymentState,
 } from "@shared/orders";
 import { orderText, type OrderTextKey } from "@shared/orderText";
+import { paymentSlipText } from "./paymentSlipText";
 
 const en = {
+  ...paymentSlipText.en,
   ordersTab: "Orders",
   productsTab: "Products",
   staffTab: "Staff access",
@@ -141,6 +143,7 @@ const en = {
 type OrderAdminKey = keyof typeof en;
 
 const th: Record<OrderAdminKey, string> = {
+  ...paymentSlipText.th,
   ordersTab: "คำสั่งซื้อ",
   productsTab: "สินค้า",
   staffTab: "สิทธิ์พนักงาน",
@@ -267,6 +270,7 @@ const th: Record<OrderAdminKey, string> = {
 };
 
 const lo: Record<OrderAdminKey, string> = {
+  ...paymentSlipText.lo,
   ordersTab: "ອໍເດີ",
   productsTab: "ສິນຄ້າ",
   staffTab: "ສິດພະນັກງານ",
@@ -393,6 +397,7 @@ const lo: Record<OrderAdminKey, string> = {
 };
 
 const vi: Record<OrderAdminKey, string> = {
+  ...paymentSlipText.vi,
   ordersTab: "Đơn hàng",
   productsTab: "Sản phẩm",
   staffTab: "Quyền nhân viên",

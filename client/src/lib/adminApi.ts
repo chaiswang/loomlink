@@ -62,10 +62,7 @@ export class AdminApiError extends Error {
   }
 }
 
-export async function adminApi<T>(
-  url: string,
-  init: RequestInit = {}
-): Promise<T> {
+function adminRequestHeaders(init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   if (init.method && init.method !== "GET")
     headers.set("X-LoomLink-Admin", "1");
@@ -80,6 +77,14 @@ export async function adminApi<T>(
   } catch {
     /* Cookie authentication still works when storage is unavailable. */
   }
+  return headers;
+}
+
+export async function adminApi<T>(
+  url: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const headers = adminRequestHeaders(init);
   const response = await fetch(url, {
     ...init,
     headers,
@@ -115,6 +120,40 @@ export function fetchAdminOrder(id: string) {
   return adminApi<{ order: AdminOrder }>(
     `/api/admin/orders/${encodeURIComponent(id)}`
   );
+}
+
+export async function fetchAdminPaymentSlip(id: string, signal?: AbortSignal) {
+  const response = await fetch(
+    `/api/admin/orders/${encodeURIComponent(id)}/payment-slip`,
+    {
+      headers: adminRequestHeaders(),
+      cache: "no-store",
+      credentials: "include",
+      signal,
+    }
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new AdminApiError(
+      response.status,
+      typeof body.error === "string" ? body.error : "REQUEST_FAILED"
+    );
+  }
+  const mimeType = response.headers
+    .get("Content-Type")
+    ?.split(";", 1)[0]
+    .trim();
+  const maxBytes = 5 * 1024 * 1024;
+  if (
+    !mimeType ||
+    !["image/jpeg", "image/png", "image/webp"].includes(mimeType) ||
+    Number(response.headers.get("Content-Length")) > maxBytes
+  )
+    throw new AdminApiError(502, "INVALID_SLIP_RESPONSE");
+  const blob = await response.blob();
+  if (!blob.size || blob.size > maxBytes)
+    throw new AdminApiError(502, "INVALID_SLIP_RESPONSE");
+  return { blob };
 }
 
 export function reviewAdminPayment(

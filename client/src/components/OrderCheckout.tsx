@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  ArrowRight,
-  Clipboard,
-  Info,
-  Loader2,
-  PackageCheck,
-} from "lucide-react";
+import { Info, Loader2, PackageCheck } from "lucide-react";
 import type { CreateOrderInput, PublicOrder } from "@shared/orders";
 import type { Language } from "@shared/i18n";
 import {
@@ -17,6 +11,7 @@ import {
   type Product,
 } from "@shared/shop";
 import { Modal } from "./ShopUI";
+import OrderReceipt from "./OrderReceipt";
 import { useLanguage } from "../contexts/LanguageContext";
 import { orderText } from "@shared/orderText";
 import {
@@ -26,7 +21,9 @@ import {
   loadPendingOrderRequest,
   OrderApiError,
   saveLastOrderReference,
+  saveCustomerOrderContext,
   savePendingOrderRequest,
+  type CustomerOrderContext,
 } from "../lib/orderApi";
 
 type OrderCheckoutProps = {
@@ -35,7 +32,7 @@ type OrderCheckoutProps = {
   items: CartItem[];
   products: Product[];
   onCreated: (order: PublicOrder) => void;
-  onTrack: (reference: string) => void;
+  onTrack: (reference: string, context: CustomerOrderContext) => void;
 };
 
 type PendingState = {
@@ -76,12 +73,14 @@ export default function OrderCheckout({
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState("");
   const [receipt, setReceipt] = useState<PublicOrder | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [receiptContext, setReceiptContext] =
+    useState<CustomerOrderContext | null>(null);
   const wasOpen = useRef(false);
 
   useEffect(() => {
     if (open && !wasOpen.current && receipt) {
       setReceipt(null);
+      setReceiptContext(null);
       setErrorText("");
     }
     wasOpen.current = open;
@@ -118,12 +117,21 @@ export default function OrderCheckout({
       try {
         clearPendingOrderRequest(request.idempotencyKey);
       } catch {
-        // The receipt is still authoritative; retaining the session request is safe to retry idempotently.
+        // The receipt is authoritative; the helper has invalidated this key in memory.
       }
       setPending({ request: null, storageUnavailable: false });
       saveLastOrderReference(response.order.reference);
+      saveCustomerOrderContext(response.order.reference, {
+        customerName: request.customerName,
+        contact: request.contact,
+        deliveryAddress: request.deliveryAddress,
+      });
+      setReceiptContext({
+        customerName: request.customerName,
+        contact: request.contact,
+        deliveryAddress: request.deliveryAddress,
+      });
       setReceipt(response.order);
-      setCopied(false);
       onCreated(response.order);
     } catch (error) {
       if (
@@ -137,7 +145,7 @@ export default function OrderCheckout({
           try {
             clearPendingOrderRequest(request.idempotencyKey);
           } catch {
-            // The next attempt will reuse the same saved request if storage cannot be cleared.
+            // The rejected key remains invalidated even if session cleanup is unavailable.
           }
         }
         setPending({ request: null, storageUnavailable: false });
@@ -150,241 +158,177 @@ export default function OrderCheckout({
     }
   }
 
-  async function copyReference() {
-    if (!receipt) return;
-    try {
-      await navigator.clipboard.writeText(receipt.reference);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
-    }
+  if (receipt) {
+    const context: CustomerOrderContext = receiptContext ?? {
+      customerName,
+      contact,
+      deliveryAddress: address,
+    };
+    return (
+      <OrderReceipt
+        open={open}
+        order={receipt}
+        purpose="order"
+        onClose={() => {
+          if (!submitting) onClose();
+        }}
+        onTrack={() => onTrack(receipt.reference, context)}
+      />
+    );
   }
 
-  const title = orderText(language, receipt ? "receiptTitle" : "checkoutTitle");
-  const description = orderText(
-    language,
-    receipt ? "referenceCapabilityWarning" : "checkoutIntro"
-  );
+  const title = orderText(language, "checkoutTitle");
+  const description = orderText(language, "checkoutIntro");
 
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
       title={title}
       description={description}
     >
-      {receipt ? (
-        <div className="order-checkout-content order-receipt">
-          <span className="order-receipt-icon" aria-hidden="true">
-            <PackageCheck size={28} />
-          </span>
-          <h3>{orderText(language, "receiptTitle")}</h3>
-          <p className="order-reference-label">
-            {orderText(language, "orderReference")}
+      <form
+        className="order-checkout-content"
+        onSubmit={event => void submitOrder(event)}
+      >
+        {pending.request && (
+          <p className="order-notice" role="status">
+            <Info size={17} />
+            {orderText(language, "pendingRetry")}
           </p>
-          <div
-            className="order-reference-value"
-            aria-label={orderText(language, "orderReference")}
-          >
-            <code>{receipt.reference}</code>
+        )}
+        {pending.storageUnavailable && (
+          <p className="order-error" role="alert">
+            {orderText(language, "storageUnavailable")}
+          </p>
+        )}
+        <div className="order-checkout-columns">
+          <div className="order-customer-fields">
+            <label className="order-field">
+              <span>{orderText(language, "customerName")}</span>
+              <input
+                autoComplete="name"
+                required
+                maxLength={120}
+                value={customerName}
+                readOnly={locked}
+                onChange={event => setCustomerName(event.target.value)}
+              />
+            </label>
+            <label className="order-field">
+              <span>{orderText(language, "contact")}</span>
+              <input
+                autoComplete="tel"
+                required
+                maxLength={120}
+                value={contact}
+                readOnly={locked}
+                onChange={event => setContact(event.target.value)}
+              />
+            </label>
+            <label className="order-field">
+              <span>{orderText(language, "deliveryAddress")}</span>
+              <textarea
+                autoComplete="street-address"
+                required
+                maxLength={1000}
+                rows={3}
+                value={address}
+                readOnly={locked}
+                onChange={event => setAddress(event.target.value)}
+              />
+            </label>
+            <label className="order-field">
+              <span>{orderText(language, "customerNote")}</span>
+              <textarea
+                maxLength={1000}
+                rows={2}
+                value={note}
+                readOnly={locked}
+                onChange={event => setNote(event.target.value)}
+              />
+              <small>{orderText(language, "noteHint")}</small>
+            </label>
           </div>
-          <section
-            className="order-summary-block order-receipt-summary"
+          <aside
+            className="order-checkout-summary"
             aria-label={orderText(language, "orderSummary")}
           >
             <h3>{orderText(language, "orderSummary")}</h3>
-            <dl>
-              <div>
-                <dt>{orderText(language, "itemCount")}</dt>
-                <dd>
-                  {new Intl.NumberFormat(localeFor(language)).format(
-                    receipt.itemCount
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>{orderText(language, "productSubtotal")}</dt>
-                <dd>{money(receipt.subtotalLak, "LAK")}</dd>
-              </div>
-              <div>
-                <dt>{orderText(language, "shippingAmount")}</dt>
-                <dd>
-                  {receipt.shippingLak === null
-                    ? orderText(language, "shippingNotSet")
-                    : money(receipt.shippingLak, "LAK")}
-                </dd>
-              </div>
-            </dl>
-          </section>
-          <p className="order-privacy-warning">
-            <Info size={17} />
-            {orderText(language, "referenceCapabilityWarning")}
-          </p>
-          <div className="order-receipt-actions">
-            <button
-              className="button button-outline"
-              type="button"
-              onClick={() => void copyReference()}
-            >
-              <Clipboard size={16} />
-              {copied
-                ? orderText(language, "copied")
-                : orderText(language, "copyReference")}
-            </button>
-            <button
-              className="button button-orange"
-              type="button"
-              onClick={() => onTrack(receipt.reference)}
-            >
-              {orderText(language, "trackAndReport")}
-              <ArrowRight size={17} />
-            </button>
-          </div>
-        </div>
-      ) : (
-        <form
-          className="order-checkout-content"
-          onSubmit={event => void submitOrder(event)}
-        >
-          {pending.request && (
-            <p className="order-notice" role="status">
-              <Info size={17} />
-              {orderText(language, "pendingRetry")}
-            </p>
-          )}
-          {pending.storageUnavailable && (
-            <p className="order-error" role="alert">
-              {orderText(language, "storageUnavailable")}
-            </p>
-          )}
-          <div className="order-checkout-columns">
-            <div className="order-customer-fields">
-              <label className="order-field">
-                <span>{orderText(language, "customerName")}</span>
-                <input
-                  autoComplete="name"
-                  required
-                  maxLength={120}
-                  value={customerName}
-                  readOnly={locked}
-                  onChange={event => setCustomerName(event.target.value)}
-                />
-              </label>
-              <label className="order-field">
-                <span>{orderText(language, "contact")}</span>
-                <input
-                  autoComplete="tel"
-                  required
-                  maxLength={120}
-                  value={contact}
-                  readOnly={locked}
-                  onChange={event => setContact(event.target.value)}
-                />
-              </label>
-              <label className="order-field">
-                <span>{orderText(language, "deliveryAddress")}</span>
-                <textarea
-                  autoComplete="street-address"
-                  required
-                  maxLength={1000}
-                  rows={3}
-                  value={address}
-                  readOnly={locked}
-                  onChange={event => setAddress(event.target.value)}
-                />
-              </label>
-              <label className="order-field">
-                <span>{orderText(language, "customerNote")}</span>
-                <textarea
-                  maxLength={1000}
-                  rows={2}
-                  value={note}
-                  readOnly={locked}
-                  onChange={event => setNote(event.target.value)}
-                />
-                <small>{orderText(language, "noteHint")}</small>
-              </label>
+            {requestItems.length ? (
+              <ul className="order-item-list">
+                {requestItems.map(item => {
+                  const product = products.find(
+                    candidate => candidate.id === item.productId
+                  );
+                  const name = product
+                    ? productText(product, "name", language)
+                    : item.productId;
+                  const lineTotal = product
+                    ? unitPrice(product, item.quantity) * item.quantity
+                    : null;
+                  return (
+                    <li key={item.productId}>
+                      <span>
+                        {name} <small>× {item.quantity}</small>
+                      </span>
+                      <strong>
+                        {lineTotal === null ? "—" : money(lineTotal, "LAK")}
+                      </strong>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="order-error">{orderText(language, "cartEmpty")}</p>
+            )}
+            <div className="order-summary-total">
+              <span>{orderText(language, "subtotal")}</span>
+              <strong>{money(itemSubtotal, "LAK")}</strong>
             </div>
-            <aside
-              className="order-checkout-summary"
-              aria-label={orderText(language, "orderSummary")}
-            >
-              <h3>{orderText(language, "orderSummary")}</h3>
-              {requestItems.length ? (
-                <ul className="order-item-list">
-                  {requestItems.map(item => {
-                    const product = products.find(
-                      candidate => candidate.id === item.productId
-                    );
-                    const name = product
-                      ? productText(product, "name", language)
-                      : item.productId;
-                    const lineTotal = product
-                      ? unitPrice(product, item.quantity) * item.quantity
-                      : null;
-                    return (
-                      <li key={item.productId}>
-                        <span>
-                          {name} <small>× {item.quantity}</small>
-                        </span>
-                        <strong>
-                          {lineTotal === null ? "—" : money(lineTotal, "LAK")}
-                        </strong>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="order-error">
-                  {orderText(language, "cartEmpty")}
-                </p>
-              )}
-              <div className="order-summary-total">
-                <span>{orderText(language, "subtotal")}</span>
-                <strong>{money(itemSubtotal, "LAK")}</strong>
-              </div>
-              <div className="order-summary-shipping">
-                <span>{orderText(language, "shippingLabel")}</span>
-                <strong>{orderText(language, "shippingQuotePending")}</strong>
-              </div>
-              <p className="order-preview-note">
-                {orderText(language, "previewNote")}
-              </p>
-            </aside>
-          </div>
-          {errorText && (
-            <p className="order-error" role="alert">
-              {errorText}
+            <div className="order-summary-shipping">
+              <span>{orderText(language, "shippingLabel")}</span>
+              <strong>{orderText(language, "shippingQuotePending")}</strong>
+            </div>
+            <p className="order-preview-note">
+              {orderText(language, "previewNote")}
             </p>
-          )}
-          <div className="order-checkout-footer">
-            <button
-              className="button button-outline"
-              type="button"
-              onClick={onClose}
-            >
-              {orderText(language, "close")}
-            </button>
-            <button
-              className="button button-orange"
-              type="submit"
-              disabled={!canSubmit || pending.storageUnavailable}
-            >
-              {submitting ? (
-                <Loader2 size={16} className="spin" />
-              ) : (
-                <PackageCheck size={17} />
-              )}
-              {submitting
-                ? orderText(language, "creatingOrder")
-                : locked
-                  ? orderText(language, "retryOrder")
-                  : orderText(language, "createOrder")}
-            </button>
-          </div>
-        </form>
-      )}
+          </aside>
+        </div>
+        {errorText && (
+          <p className="order-error" role="alert">
+            {errorText}
+          </p>
+        )}
+        <div className="order-checkout-footer">
+          <button
+            className="button button-outline"
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+          >
+            {orderText(language, "close")}
+          </button>
+          <button
+            className="button button-orange"
+            type="submit"
+            disabled={!canSubmit || pending.storageUnavailable}
+          >
+            {submitting ? (
+              <Loader2 size={16} className="spin" />
+            ) : (
+              <PackageCheck size={17} />
+            )}
+            {submitting
+              ? orderText(language, "creatingOrder")
+              : locked
+                ? orderText(language, "retryOrder")
+                : orderText(language, "createOrder")}
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

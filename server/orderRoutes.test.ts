@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import express from "express";
+import { HttpError } from "../shared/_core/errors";
 import { sdk, type AuthenticatedUser } from "./_core/sdk";
+import { OrderApiError } from "./orderValidation";
 import {
   resetOrderRateLimitsForTests,
   registerOrderRoutes,
@@ -10,9 +12,11 @@ import {
 const repo = vi.hoisted(() => ({
   createOrder: vi.fn(),
   getPublicOrder: vi.fn(),
+  assertPaymentReportable: vi.fn(),
   reportPayment: vi.fn(),
   listAdminOrders: vi.fn(),
   getAdminOrder: vi.fn(),
+  getPaymentSlipMetadata: vi.fn(),
   decidePayment: vi.fn(),
   advanceFulfillment: vi.fn(),
   updateShipping: vi.fn(),
@@ -20,6 +24,11 @@ const repo = vi.hoisted(() => ({
   changeStaffRole: vi.fn(),
 }));
 vi.mock("./orderRepository", () => repo);
+const slipService = vi.hoisted(() => ({
+  uploadPaymentSlip: vi.fn(),
+  getPaymentSlipImage: vi.fn(),
+}));
+vi.mock("./paymentSlips", () => slipService);
 
 let server: Server;
 let baseUrl: string;
@@ -39,7 +48,27 @@ beforeEach(async () => {
   resetOrderRateLimitsForTests();
   vi.clearAllMocks();
   repo.createOrder.mockResolvedValue({ order: fakePublicOrder, created: true });
+  repo.assertPaymentReportable.mockResolvedValue(
+    "00000000-0000-4000-8000-000000000002"
+  );
   repo.reportPayment.mockResolvedValue({ order: fakePublicOrder });
+  repo.getPaymentSlipMetadata.mockResolvedValue({
+    orderId: "00000000-0000-4000-8000-000000000002",
+    slip: {
+      key: "private/payment-slips/00000000-0000-4000-8000-000000000001_abcdef12.bin",
+      mimeType: "image/png",
+      sizeBytes: 4,
+    },
+  });
+  slipService.uploadPaymentSlip.mockResolvedValue({
+    key: "private/payment-slips/00000000-0000-4000-8000-000000000001_abcdef12.bin",
+    mimeType: "image/png",
+    sizeBytes: 4,
+  });
+  slipService.getPaymentSlipImage.mockResolvedValue({
+    mimeType: "image/png",
+    data: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+  });
   repo.listAdminOrders.mockResolvedValue({
     orders: [],
     sales: {
@@ -147,6 +176,156 @@ describe("manual order route guards", () => {
     );
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "CSRF_HEADER_REQUIRED" });
+  });
+
+  it("checks order eligibility before decoding or storing an uploaded slip", async () => {
+    const reference = `LL-${"A".repeat(32)}`;
+    const response = await fetch(
+      `${baseUrl}/api/orders/${reference}/payment-report`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-LoomLink-Order": "1",
+        },
+        body: JSON.stringify({
+          amountLak: 1200,
+          transferredAt: "2026-01-01",
+          slip: { mimeType: "image/png", base64: "eA==" },
+        }),
+      }
+    );
+    expect(response.status).toBe(200);
+    expect(repo.assertPaymentReportable).toHaveBeenCalledWith(reference);
+    expect(slipService.uploadPaymentSlip).toHaveBeenCalledWith(
+      { mimeType: "image/png", base64: "eA==" },
+      "00000000-0000-4000-8000-000000000002"
+    );
+    expect(
+      repo.assertPaymentReportable.mock.invocationCallOrder[0]
+    ).toBeLessThan(slipService.uploadPaymentSlip.mock.invocationCallOrder[0]);
+    expect(
+      slipService.uploadPaymentSlip.mock.invocationCallOrder[0]
+    ).toBeLessThan(repo.reportPayment.mock.invocationCallOrder[0]);
+    expect(repo.reportPayment).toHaveBeenCalledWith(
+      reference,
+      {
+        amountLak: 1200,
+        transferredAt: "2026-01-01T00:00:00.000Z",
+        note: "",
+      },
+      expect.objectContaining({
+        key: expect.stringContaining("private/payment-slips/"),
+      })
+    );
+  });
+
+  it("does not upload for reported, verified, or nonexistent orders", async () => {
+    const reference = `LL-${"A".repeat(32)}`;
+    const cases = [
+      { status: 409, code: "PAYMENT_ALREADY_REPORTED" },
+      { status: 409, code: "PAYMENT_ALREADY_VERIFIED" },
+      { status: 404, code: "ORDER_NOT_FOUND" },
+    ];
+    for (const expected of cases) {
+      repo.assertPaymentReportable.mockRejectedValueOnce(
+        new OrderApiError(expected.status, expected.code)
+      );
+      const response = await fetch(
+        `${baseUrl}/api/orders/${reference}/payment-report`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-LoomLink-Order": "1",
+          },
+          body: JSON.stringify({
+            amountLak: 1200,
+            transferredAt: "2026-01-01",
+            slip: { mimeType: "image/png", base64: "eA==" },
+          }),
+        }
+      );
+      expect(response.status).toBe(expected.status);
+      expect(await response.json()).toEqual({ error: expected.code });
+    }
+    expect(slipService.uploadPaymentSlip).not.toHaveBeenCalled();
+    expect(repo.reportPayment).not.toHaveBeenCalled();
+  });
+
+  it("uses the 8 MiB parser only for payment reports", async () => {
+    const reference = `LL-${"A".repeat(32)}`;
+    const report = await fetch(
+      `${baseUrl}/api/orders/${reference}/payment-report`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-LoomLink-Order": "1",
+        },
+        body: JSON.stringify({
+          amountLak: 1200,
+          transferredAt: "2026-01-01",
+          slip: { mimeType: "image/png", base64: "A".repeat(300_000) },
+        }),
+      }
+    );
+    expect(report.status).toBe(200);
+    const tooLargeCreate = await fetch(`${baseUrl}/api/orders`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-LoomLink-Order": "1",
+      },
+      body: "x".repeat(300_000),
+    });
+    expect(tooLargeCreate.status).toBe(413);
+    expect(await tooLargeCreate.json()).toEqual({ error: "REQUEST_TOO_LARGE" });
+  });
+
+  it("authenticates before any slip lookup and denies non-staff sessions", async () => {
+    vi.spyOn(sdk, "authenticateRequest").mockRejectedValue(
+      new HttpError(403, "Invalid session cookie")
+    );
+    const url = `${baseUrl}/api/admin/orders/00000000-0000-4000-8000-000000000002/payment-slip`;
+    const unauthenticated = await fetch(url);
+    expect(unauthenticated.status).toBe(401);
+    expect(await unauthenticated.json()).toEqual({
+      error: "AUTHENTICATION_REQUIRED",
+    });
+
+    authenticated("user");
+    const denied = await fetch(url);
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: "STAFF_REQUIRED" });
+    expect(repo.getPaymentSlipMetadata).not.toHaveBeenCalled();
+    expect(slipService.getPaymentSlipImage).not.toHaveBeenCalled();
+  });
+
+  it("serves only the requested order’s authenticated image as a private binary response", async () => {
+    authenticated("staff");
+    const id = "00000000-0000-4000-8000-000000000002";
+    const response = await fetch(
+      `${baseUrl}/api/admin/orders/${id}/payment-slip`
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("image/png");
+    expect(response.headers.get("cache-control")).toContain("private");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("content-disposition")).toBe(
+      'inline; filename="payment-slip.png"'
+    );
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47])
+    );
+    expect(repo.getPaymentSlipMetadata).toHaveBeenCalledWith(id);
+    expect(slipService.getPaymentSlipImage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: expect.stringContaining("private/payment-slips/"),
+      }),
+      id
+    );
   });
 
   it("applies a bounded per-IP create burst limit without trusting forwarded headers", async () => {
