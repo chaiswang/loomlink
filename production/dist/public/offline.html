@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0B5D57" />
+    <title>MarketMate · Offline</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family:
+          "Plus Jakarta Sans", "Noto Sans Lao", "Noto Sans Thai", system-ui,
+          sans-serif;
+        background: #f8f5ee;
+        color: #183b37;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      main {
+        width: min(100%, 520px);
+        background: #fff;
+        border: 1px solid #e5e7df;
+        border-radius: 22px;
+        padding: 32px;
+        box-shadow: 0 18px 55px #0b5d5712;
+      }
+      img {
+        width: 76px;
+        height: 76px;
+        border-radius: 18px;
+      }
+      h1 {
+        margin: 22px 0 12px;
+        font-size: clamp(26px, 7vw, 36px);
+        letter-spacing: -1.2px;
+      }
+      p {
+        line-height: 1.8;
+        color: #52615d;
+      }
+      .brand {
+        color: #0b5d57;
+        font-weight: 800;
+      }
+      .warning {
+        margin-top: 22px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: #f8f5ee;
+        font-size: 14px;
+      }
+      a {
+        display: inline-flex;
+        margin-top: 18px;
+        border-radius: 9px;
+        padding: 12px 18px;
+        background: #0b5d57;
+        color: #fff;
+        text-decoration: none;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img
+        src="/brand/marketmate-app-icon-192.png"
+        alt="MarketMate"
+        width="76"
+        height="76"
+      />
+      <p class="brand">MarketMate</p>
+      <h1>You’re offline</h1>
+      <p>
+        Connect to the internet, then try again to browse current products and
+        services.
+      </p>
+      <div class="warning">
+        Orders, payment reports, transfer slips, tracking updates and Admin need
+        an internet connection. This page does not save or submit them while
+        offline.
+      </div>
+      <p lang="th">
+        ขณะนี้ออฟไลน์ กรุณาเชื่อมต่ออินเทอร์เน็ต การสั่งซื้อ แจ้งโอน ดูสลิป
+        ติดตามออร์เดอร์ และ Admin ต้องออนไลน์
+      </p>
+      <p lang="lo">
+        ຂະນະນີ້ອອບລາຍ ກະລຸນາເຊື່ອມຕໍ່ອິນເຕີເນັດ. ການສັ່ງຊື້ ແຈ້ງໂອນ ຕິດຕາມອໍເດີ
+        ແລະ Admin ຕ້ອງໃຊ້ອິນເຕີເນັດ
+      </p>
+      <p lang="vi">
+        Bạn đang ngoại tuyến. Hãy kết nối Internet để xem sản phẩm, đơn hàng,
+        biên lai chuyển khoản và Admin.
+      </p>
+      <a href="/">Try again · ลองอีกครั้ง</a>
+    </main>
+  </body>
+</html>

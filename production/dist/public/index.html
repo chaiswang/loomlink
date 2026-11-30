@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="lo">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0B5D57" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="MarketMate" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="manifest" href="/manifest.json" />
+    <title>MarketMate | Vietnam–Laos Sourcing Agency &amp; Commerce</title>
+    <meta
+      name="description"
+      content="MarketMate combines Vietnam–Laos sourcing with retail and wholesale clothing. Bus, train, flight and hotel services are planned and not yet bookable."
+    />
+    <meta
+      name="keywords"
+      content="Vietnam clothing, Laos fashion, wholesale clothing, clothing sourcing, OEM fashion"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="MarketMate" />
+    <meta
+      property="og:title"
+      content="MarketMate — Vietnam–Laos Agency &amp; Commerce"
+    />
+    <meta
+      property="og:description"
+      content="Sourcing agency plus retail and wholesale commerce. Bus, train, flight and hotel services are planned, not currently bookable."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="MarketMate — Vietnam–Laos Agency &amp; Commerce"
+    />
+    <meta
+      name="twitter:description"
+      content="Shop retail or wholesale and explore sourcing services. Future transport and hotel services are planned, not bookable."
+    />
+    <link rel="icon" type="image/png" sizes="64x64" href="/brand/favicon.png" />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="/brand/marketmate-app-icon-180.png"
+    />
+    <link rel="preload" as="image" href="/brand/marketmate-mark.webp" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <style>
+      #marketmate-launch-splash {
+        display: none;
+        position: fixed;
+        z-index: 10000;
+        inset: 0;
+        place-items: center;
+        overflow: hidden;
+        padding: max(24px, env(safe-area-inset-top)) 24px
+          max(24px, env(safe-area-inset-bottom));
+        color: #0b5d57;
+        background:
+          radial-gradient(ellipse at 82% 19%, #f477351c, transparent 29rem),
+          radial-gradient(ellipse at 17% 84%, #5ad2c324, transparent 31rem),
+          #f8f5ee;
+        opacity: 1;
+        visibility: visible;
+        transition:
+          opacity 320ms ease,
+          visibility 320ms ease;
+      }
+      @media (display-mode: standalone) {
+        #marketmate-launch-splash {
+          display: grid;
+        }
+      }
+      html.marketmate-standalone #marketmate-launch-splash {
+        display: grid;
+      }
+      html.marketmate-standalone #root {
+        visibility: hidden;
+      }
+      #marketmate-launch-splash::before {
+        position: absolute;
+        width: min(72vmin, 430px);
+        aspect-ratio: 1;
+        border: 1px solid #0b5d570f;
+        border-radius: 50%;
+        content: "";
+        transform: translateY(-2%);
+      }
+      #marketmate-launch-splash.is-exiting {
+        pointer-events: none;
+        opacity: 0;
+        visibility: hidden;
+      }
+      .marketmate-launch-content {
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+      .marketmate-launch-symbol {
+        display: grid;
+        width: 132px;
+        height: 132px;
+        place-items: center;
+        border: 1px solid #0b5d5714;
+        border-radius: 36px;
+        background: linear-gradient(145deg, #fffefa 0%, #f0ede5 100%);
+        box-shadow:
+          0 24px 64px #0b5d571a,
+          inset 0 1px 0 #ffffff;
+        animation: marketmate-splash-arrive 720ms cubic-bezier(0.2, 0.8, 0.2, 1)
+          both;
+      }
+      .marketmate-launch-symbol img {
+        width: 108px;
+        height: 108px;
+        border-radius: 27px;
+        object-fit: cover;
+      }
+      .marketmate-launch-wordmark {
+        margin: 25px 0 0;
+        color: #0b5d57;
+        font-family:
+          "Plus Jakarta Sans", "Noto Sans Lao", "Noto Sans Thai", system-ui,
+          sans-serif;
+        font-size: clamp(30px, 8vw, 36px);
+        font-weight: 800;
+        letter-spacing: -1.7px;
+        line-height: 1.2;
+        animation: marketmate-splash-arrive 680ms 90ms both;
+      }
+      .marketmate-launch-wordmark span {
+        color: #f47735;
+      }
+      .marketmate-launch-region {
+        margin: 12px 0 0;
+        color: #67827d;
+        font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 2.8px;
+        animation: marketmate-splash-arrive 620ms 160ms both;
+      }
+      .marketmate-launch-region span {
+        padding-inline: 7px;
+        color: #f47735;
+      }
+      .marketmate-launch-progress {
+        width: 48px;
+        height: 2px;
+        margin-top: 30px;
+        overflow: hidden;
+        border-radius: 4px;
+        background: #0b5d5717;
+      }
+      .marketmate-launch-progress span {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #0b5d57, #f47735);
+        transform: scaleX(0.08);
+        transform-origin: left;
+        animation: marketmate-splash-progress 1.35s 100ms ease-out both;
+      }
+      @keyframes marketmate-splash-arrive {
+        from {
+          opacity: 0;
+          transform: translateY(10px) scale(0.97);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+      @keyframes marketmate-splash-progress {
+        to {
+          transform: scaleX(1);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #marketmate-launch-splash {
+          transition: none;
+        }
+        .marketmate-launch-symbol,
+        .marketmate-launch-wordmark,
+        .marketmate-launch-region,
+        .marketmate-launch-progress span {
+          animation: none;
+        }
+      }
+    </style>
+    <script type="module" crossorigin src="/assets/index-C_WSYhZI.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-VUQVSFHA.css">
+  </head>
+  <body>
+    <div id="root">
+      <main
+        style="
+          font-family: sans-serif;
+          max-width: 1100px;
+          margin: 40px auto;
+          padding: 24px;
+          color: #0b5d57;
+        "
+      >
+        <h1>MarketMate — ຈັດຫາສິນຄ້າ ແລະ ຄ້າປີກ–ສົ່ງລະຫວ່າງຫວຽດນາມ–ລາວ</h1>
+        <p>
+          ບໍລິການຈັດຫາເສື້ອຜ້າ ແລະ ຮ້ານຂາຍສົ່ງ–ຂາຍຍ່ອຍ. ຮອງຮັບພາສາລາວ, ໄທ,
+          ອັງກິດ ແລະ ຫວຽດນາມ.
+        </p>
+        <h2>ບໍລິການຈັດຫາເສື້ອຜ້າ</h2>
+        <p>
+          ທົວຕະຫຼາດເສື້ອຜ້າຂາຍສົ່ງ: 6,900 THB. ລາຍຊື່ຜູ້ສະໜອງ 15 ຮ້ານ: 6,900
+          THB. ທົວໂຮງງານແລະສ້າງແບຣນ OEM: 16,900 THB.
+        </p>
+        <h2>ຮ້ານເສື້ອຜ້າຂາຍສົ່ງແລະຂາຍຍ່ອຍ</h2>
+        <p>ລາຄາເສື້ອຜ້າເປັນ LAK. ລາຄາຂາຍສົ່ງສຳລັບ 3+, 5+ ແລະ 10+ ຊິ້ນ.</p>
+        <h2>ຂົນສົ່ງຫວຽດນາມ → ລາວ</h2>
+        <p>
+          ນ້ຳໜັກຕ່ຳກວ່າ 50 kg = 500,000 VND. ຊຳລະເປັນ LAK
+          ຕາມອັດຕາແລກປ່ຽນປະຈຳວັນ. ຄ່າຂົນສົ່ງຄິດແຍກຈາກລາຄາສິນຄ້າ.
+        </p>
+        <nav>
+          <a href="#catalog">ເສື້ອຜ້າ</a> ·
+          <a href="#packages">ບໍລິການຈັດຫາ</a> ·
+          <a href="#tracking">ຕິດຕາມພັດສະດຸ</a>
+        </nav>
+        <noscript
+          >ກະລຸນາເປີດ JavaScript ເພື່ອໃຊ້ຕະກ້າສິນຄ້າ, ປ່ຽນພາສາ ແລະ
+          ຕິດຕາມພັດສະດຸ.</noscript
+        >
+      </main>
+    </div>
+    <div id="marketmate-launch-splash" aria-hidden="true">
+      <div class="marketmate-launch-content">
+        <div class="marketmate-launch-symbol">
+          <img
+            src="/brand/marketmate-mark.webp"
+            alt=""
+            width="108"
+            height="108"
+          />
+        </div>
+        <p class="marketmate-launch-wordmark">MarketMate<span>.</span></p>
+        <p class="marketmate-launch-region">VIETNAM <span>·</span> LAOS</p>
+        <div class="marketmate-launch-progress"><span></span></div>
+      </div>
+    </div>
+    <script src="/api/platform/config.js"></script>
+  </body>
+</html>

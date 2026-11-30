@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -31,6 +31,15 @@ await rm(path.join(output, "dist", "public", "__manus__"), {
   force: true,
 });
 await rm(path.join(output, "dist", "public", ".gitkeep"), { force: true });
+
+for (const name of [
+  "index.html",
+  "manifest.json",
+  "manifest.webmanifest",
+  "service-worker.js",
+]) {
+  await access(path.join(output, "dist", "public", name));
+}
 
 const result = await build({
   absWorkingDir: root,
@@ -108,14 +117,7 @@ await writeFile(
 );
 run(
   "npm",
-  [
-    "install",
-    "--package-lock-only",
-    "--ignore-scripts",
-    "--omit=dev",
-    "--no-audit",
-    "--no-fund",
-  ],
+  ["install", "--package-lock-only", "--omit=dev", "--no-audit", "--no-fund"],
   output
 );
 for (const name of ["app.js", "check-env.cjs", "environment.example"]) {

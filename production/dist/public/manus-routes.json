@@ -1,0 +1,6 @@
+{
+  "routes": [
+    { "path": "/", "title": "MarketMate — Vietnam–Laos Agency and Commerce" },
+    { "path": "/admin", "title": "MarketMate — Orders, Products and Staff" }
+  ]
+}

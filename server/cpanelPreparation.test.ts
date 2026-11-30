@@ -71,5 +71,17 @@ describe("cPanel preparation safety", () => {
     );
     expect(staticSource).not.toContain('from "vite"');
     expect(staticSource).toContain('dotfiles: "deny"');
+    expect(staticSource).toContain('"manifest.json"');
+    expect(staticSource).toContain(
+      'res.setHeader("Cache-Control", "no-cache")'
+    );
+  });
+  it("keeps the cPanel dist tree in Git without unignoring root build outputs", () => {
+    const ignore = fs.readFileSync(path.join(root, ".gitignore"), "utf8");
+    expect(ignore.split("\n")).toContain("dist/");
+    expect(ignore.split("\n")).toContain("!production/dist/");
+    expect(ignore.split("\n")).toContain("!production/dist/**");
+    expect(ignore.split("\n")).toContain("**/node_modules");
+    expect(ignore.split("\n")).toContain(".env");
   });
 });

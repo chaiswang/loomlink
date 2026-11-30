@@ -16,9 +16,12 @@ export function serveStatic(app: Express) {
       dotfiles: "deny",
       setHeaders(res, filePath) {
         if (
-          ["service-worker.js", "manifest.webmanifest", "index.html"].includes(
-            path.basename(filePath)
-          )
+          [
+            "service-worker.js",
+            "manifest.json",
+            "manifest.webmanifest",
+            "index.html",
+          ].includes(path.basename(filePath))
         ) {
           res.setHeader("Cache-Control", "no-cache");
         }

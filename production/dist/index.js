@@ -1,0 +1,3157 @@
+// server/_core/index.ts
+import "dotenv/config";
+import express4 from "express";
+import { createServer } from "http";
+import { createExpressMiddleware } from "@trpc/server/adapters/express";
+
+// shared/const.ts
+var COOKIE_NAME = "webdev_app_session";
+var ONE_YEAR_MS = 1e3 * 60 * 60 * 24 * 365;
+var AXIOS_TIMEOUT_MS = 3e4;
+var UNAUTHED_ERR_MSG = "Please login (10001)";
+var NOT_ADMIN_ERR_MSG = "You do not have required permission (10002)";
+var OAUTH_STATE_COOKIE = "__Host-oauth_state";
+var decodeOAuthState = (state) => {
+  let decoded;
+  try {
+    decoded = atob(state);
+  } catch {
+    return { redirectUri: "" };
+  }
+  try {
+    const parsed = JSON.parse(decoded);
+    if (parsed && typeof parsed.redirectUri === "string") return parsed;
+  } catch {
+  }
+  return { redirectUri: decoded };
+};
+
+// server/_core/oauth.ts
+import { parse as parseCookieHeader2 } from "cookie";
+
+// server/db.ts
+import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/mysql2";
+import { createPool } from "mysql2";
+
+// drizzle/schema.ts
+import {
+  boolean,
+  bigint,
+  int,
+  json,
+  mysqlEnum,
+  mysqlTable,
+  text,
+  timestamp,
+  varchar
+} from "drizzle-orm/mysql-core";
+var users = mysqlTable("users", {
+  id: int("id").autoincrement().primaryKey(),
+  openId: varchar("openId", { length: 64 }).notNull().unique(),
+  name: text("name"),
+  email: varchar("email", { length: 320 }),
+  loginMethod: varchar("loginMethod", { length: 64 }),
+  role: mysqlEnum("role", ["user", "staff", "admin"]).default("user").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull()
+});
+var productImages = mysqlTable("productImages", {
+  key: varchar("key", { length: 255 }).primaryKey(),
+  uploaderOpenId: varchar("uploaderOpenId", { length: 64 }).notNull(),
+  mimeType: mysqlEnum("mimeType", [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+  ]).notNull(),
+  sizeBytes: int("sizeBytes", { unsigned: true }).notNull(),
+  originalFileName: varchar("originalFileName", { length: 255 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull()
+});
+var products = mysqlTable("products", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  names: json("names").$type().notNull(),
+  descriptions: json("descriptions").$type().notNull(),
+  category: mysqlEnum("category", ["men", "women", "streetwear"]).notNull(),
+  prices: json("prices").$type().notNull(),
+  imageKey: varchar("imageKey", { length: 255 }),
+  color: varchar("color", { length: 7 }).default("#ded6c6").notNull(),
+  bestSeller: boolean("bestSeller").default(false).notNull(),
+  newArrival: boolean("newArrival").default(false).notNull(),
+  published: boolean("published").default(false).notNull(),
+  isSample: boolean("isSample").default(false).notNull(),
+  deletedAt: timestamp("deletedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull()
+});
+var orders = mysqlTable("orders", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  reference: varchar("reference", { length: 35 }).notNull().unique(),
+  idempotencyKey: varchar("idempotencyKey", { length: 36 }).notNull().unique(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+  language: mysqlEnum("language", ["lo", "th", "en", "vi"]).notNull(),
+  customerName: varchar("customerName", { length: 200 }).notNull(),
+  contact: varchar("contact", { length: 200 }).notNull(),
+  deliveryAddress: text("deliveryAddress").notNull(),
+  customerNote: text("customerNote").notNull(),
+  itemCount: int("itemCount", { unsigned: true }).notNull(),
+  subtotalLak: bigint("subtotalLak", {
+    mode: "number",
+    unsigned: true
+  }).notNull(),
+  shippingLak: bigint("shippingLak", { mode: "number", unsigned: true }),
+  paymentState: mysqlEnum("paymentState", [
+    "unpaid",
+    "reported",
+    "verified",
+    "rejected"
+  ]).default("unpaid").notNull(),
+  fulfillmentState: mysqlEnum("fulfillmentState", [
+    "pending",
+    "supplier_ordered",
+    "in_transit_vietnam",
+    "halfway",
+    "arrived_laos",
+    "laos_warehouse",
+    "local_delivery",
+    "delivered"
+  ]).default("pending").notNull(),
+  paymentReport: json("paymentReport").$type(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull()
+});
+var orderItems = mysqlTable("orderItems", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  orderId: varchar("orderId", { length: 36 }).notNull().references(() => orders.id, { onDelete: "cascade" }),
+  productId: varchar("productId", { length: 36 }).notNull(),
+  names: json("names").$type().notNull(),
+  quantity: int("quantity", { unsigned: true }).notNull(),
+  unitPriceLak: bigint("unitPriceLak", {
+    mode: "number",
+    unsigned: true
+  }).notNull(),
+  lineTotalLak: bigint("lineTotalLak", {
+    mode: "number",
+    unsigned: true
+  }).notNull()
+});
+var orderEvents = mysqlTable("orderEvents", {
+  id: int("id", { unsigned: true }).autoincrement().primaryKey(),
+  orderId: varchar("orderId", { length: 36 }).notNull().references(() => orders.id, { onDelete: "cascade" }),
+  kind: mysqlEnum("kind", [
+    "created",
+    "payment",
+    "fulfillment",
+    "shipping"
+  ]).notNull(),
+  fromState: varchar("fromState", { length: 64 }),
+  toState: varchar("toState", { length: 128 }).notNull(),
+  actorOpenId: varchar("actorOpenId", { length: 64 }),
+  actorRole: mysqlEnum("actorRole", [
+    "user",
+    "staff",
+    "admin",
+    "customer"
+  ]).notNull(),
+  note: text("note"),
+  createdAt: timestamp("createdAt").defaultNow().notNull()
+});
+
+// server/_core/env.ts
+var ENV = {
+  get appId() {
+    return process.env.MANUS_PROJECT_ID ?? "";
+  },
+  get cookieSecret() {
+    return process.env.MANUS_JWT_SECRET ?? "";
+  },
+  get databaseUrl() {
+    return process.env.DATABASE_URL ?? "";
+  },
+  get oAuthServerUrl() {
+    return process.env.MANUS_OAUTH_API_URL ?? "";
+  },
+  // Preserve the legacy hint when supplied; otherwise roles remain application data.
+  get ownerOpenId() {
+    return process.env.OWNER_OPEN_ID ?? "";
+  },
+  get isProduction() {
+    return true;
+  },
+  get forgeApiUrl() {
+    return process.env.MANUS_API_URL ?? "";
+  },
+  get forgeApiKey() {
+    return process.env.MANUS_API_KEY ?? "";
+  }
+};
+
+// server/db.ts
+var _pool = null;
+var _db = null;
+function isDatabaseConfigured() {
+  return Boolean(process.env.DATABASE_URL || process.env.DRIZZLE_DATABASE_URL);
+}
+async function getDb() {
+  if (_db) return _db;
+  const connectionString = process.env.DATABASE_URL || process.env.DRIZZLE_DATABASE_URL;
+  if (!connectionString) return null;
+  try {
+    _pool = createPool({
+      uri: connectionString,
+      connectionLimit: 10,
+      maxIdle: 5,
+      idleTimeout: 24e4,
+      enableKeepAlive: true,
+      waitForConnections: true,
+      queueLimit: 0
+    });
+    _db = drizzle(_pool);
+    return _db;
+  } catch {
+    console.warn("[Database] Failed to initialize the connection pool");
+    _pool = null;
+    _db = null;
+    return null;
+  }
+}
+var transientReadErrorCodes = /* @__PURE__ */ new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "EPIPE",
+  "PROTOCOL_CONNECTION_LOST",
+  "ER_SERVER_SHUTDOWN"
+]);
+function isTransientConnectionError(error) {
+  let current = error;
+  const seen = /* @__PURE__ */ new Set();
+  for (let depth = 0; depth < 6; depth++) {
+    if (!current || typeof current !== "object" || seen.has(current))
+      return false;
+    seen.add(current);
+    const { code, cause } = current;
+    if (typeof code === "string" && transientReadErrorCodes.has(code))
+      return true;
+    current = cause;
+  }
+  return false;
+}
+async function retryRead(operation) {
+  try {
+    return await operation();
+  } catch (error) {
+    if (!isTransientConnectionError(error)) throw error;
+    return operation();
+  }
+}
+async function pingDatabase() {
+  const db = await getDb();
+  if (!db) return false;
+  await retryRead(() => db.execute(sql`select 1`));
+  return true;
+}
+async function upsertUser(user) {
+  if (!user.openId) {
+    throw new Error("User openId is required for upsert");
+  }
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database is not available");
+  }
+  const values = { openId: user.openId };
+  const updateSet = {};
+  const textFields = ["name", "email", "loginMethod"];
+  const assignNullable = (field) => {
+    const value = user[field];
+    if (value === void 0) return;
+    const normalized = value ?? null;
+    values[field] = normalized;
+    updateSet[field] = normalized;
+  };
+  textFields.forEach(assignNullable);
+  if (user.lastSignedIn !== void 0) {
+    values.lastSignedIn = user.lastSignedIn;
+    updateSet.lastSignedIn = user.lastSignedIn;
+  }
+  if (user.role !== void 0) {
+    values.role = user.role;
+    updateSet.role = user.role;
+  } else if (user.openId === ENV.ownerOpenId) {
+    values.role = "admin";
+  }
+  if (!values.lastSignedIn) values.lastSignedIn = /* @__PURE__ */ new Date();
+  if (Object.keys(updateSet).length === 0) {
+    updateSet.lastSignedIn = /* @__PURE__ */ new Date();
+  }
+  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
+}
+async function getUserByOpenId(openId) {
+  const db = await getDb();
+  if (!db) return void 0;
+  const result = await retryRead(
+    () => db.select().from(users).where(eq(users.openId, openId)).limit(1)
+  );
+  return result.length > 0 ? result[0] : void 0;
+}
+
+// server/_core/cookies.ts
+function getSessionCookieOptions(_req) {
+  return { httpOnly: true, path: "/", sameSite: "none", secure: true };
+}
+
+// shared/_core/errors.ts
+var HttpError = class extends Error {
+  constructor(statusCode, message) {
+    super(message);
+    this.statusCode = statusCode;
+    this.name = "HttpError";
+  }
+};
+var ForbiddenError = (msg) => new HttpError(403, msg);
+
+// server/_core/sdk.ts
+import axios from "axios";
+import { parse as parseCookieHeader } from "cookie";
+import { SignJWT, jwtVerify } from "jose";
+var isNonEmptyString = (value) => typeof value === "string" && value.length > 0;
+var EXCHANGE_TOKEN_PATH = `/webdev.v1.WebDevAuthPublicService/ExchangeToken`;
+var GET_USER_INFO_PATH = `/webdev.v1.WebDevAuthPublicService/GetUserInfo`;
+var GET_USER_INFO_WITH_JWT_PATH = `/webdev.v1.WebDevAuthPublicService/GetUserInfoWithJwt`;
+var OAuthService = class {
+  constructor(client) {
+    this.client = client;
+    console.log("[OAuth] Initialized with baseURL:", ENV.oAuthServerUrl);
+    if (!ENV.oAuthServerUrl) {
+      console.error(
+        "[OAuth] ERROR: MANUS_OAUTH_API_URL is not configured! Set MANUS_OAUTH_API_URL environment variable."
+      );
+    }
+  }
+  decodeState(state) {
+    return decodeOAuthState(state).redirectUri;
+  }
+  async getTokenByCode(code, state) {
+    const payload = {
+      clientId: ENV.appId,
+      grantType: "authorization_code",
+      code,
+      redirectUri: this.decodeState(state)
+    };
+    const { data } = await this.client.post(
+      EXCHANGE_TOKEN_PATH,
+      payload
+    );
+    return data;
+  }
+  async getUserInfoByToken(token) {
+    const { data } = await this.client.post(
+      GET_USER_INFO_PATH,
+      {
+        accessToken: token.accessToken
+      }
+    );
+    return data;
+  }
+};
+var createOAuthHttpClient = () => axios.create({
+  baseURL: ENV.oAuthServerUrl,
+  timeout: AXIOS_TIMEOUT_MS
+});
+var SDKServer = class {
+  client;
+  oauthService;
+  constructor(client = createOAuthHttpClient()) {
+    this.client = client;
+    this.oauthService = new OAuthService(this.client);
+  }
+  deriveLoginMethod(platforms, fallback) {
+    if (fallback && fallback.length > 0) return fallback;
+    if (!Array.isArray(platforms) || platforms.length === 0) return null;
+    const set = new Set(
+      platforms.filter((p) => typeof p === "string")
+    );
+    if (set.has("REGISTERED_PLATFORM_EMAIL")) return "email";
+    if (set.has("REGISTERED_PLATFORM_GOOGLE")) return "google";
+    if (set.has("REGISTERED_PLATFORM_APPLE")) return "apple";
+    if (set.has("REGISTERED_PLATFORM_MICROSOFT") || set.has("REGISTERED_PLATFORM_AZURE"))
+      return "microsoft";
+    if (set.has("REGISTERED_PLATFORM_GITHUB")) return "github";
+    const first = Array.from(set)[0];
+    return first ? first.toLowerCase() : null;
+  }
+  /**
+   * Exchange OAuth authorization code for access token
+   * @example
+   * const tokenResponse = await sdk.exchangeCodeForToken(code, state);
+   */
+  async exchangeCodeForToken(code, state) {
+    return this.oauthService.getTokenByCode(code, state);
+  }
+  /**
+   * Get user information using access token
+   * @example
+   * const userInfo = await sdk.getUserInfo(tokenResponse.accessToken);
+   */
+  async getUserInfo(accessToken) {
+    const data = await this.oauthService.getUserInfoByToken({
+      accessToken
+    });
+    const loginMethod = this.deriveLoginMethod(
+      data?.platforms,
+      data?.platform ?? data.platform ?? null
+    );
+    return {
+      ...data,
+      platform: loginMethod,
+      loginMethod
+    };
+  }
+  parseCookies(cookieHeader) {
+    if (!cookieHeader) {
+      return /* @__PURE__ */ new Map();
+    }
+    const parsed = parseCookieHeader(cookieHeader);
+    return new Map(Object.entries(parsed));
+  }
+  getSessionSecret() {
+    const secret = ENV.cookieSecret;
+    if (!secret) throw new Error("MANUS_JWT_SECRET is unavailable");
+    return new TextEncoder().encode(secret);
+  }
+  /**
+   * Create a session token for a Manus user openId
+   * @example
+   * const sessionToken = await sdk.createSessionToken(userInfo.openId);
+   */
+  async createSessionToken(openId, options = {}) {
+    return this.signSession(
+      {
+        openId,
+        appId: ENV.appId,
+        name: options.name || ""
+      },
+      options
+    );
+  }
+  async signSession(payload, options = {}) {
+    const issuedAt = Date.now();
+    const expiresInMs = options.expiresInMs ?? ONE_YEAR_MS;
+    const expirationSeconds = Math.floor((issuedAt + expiresInMs) / 1e3);
+    const secretKey = this.getSessionSecret();
+    return new SignJWT({
+      openId: payload.openId,
+      appId: payload.appId,
+      name: payload.name
+    }).setProtectedHeader({ alg: "HS256", typ: "JWT" }).setIssuedAt(Math.floor(issuedAt / 1e3)).setExpirationTime(expirationSeconds).sign(secretKey);
+  }
+  async verifySession(cookieValue) {
+    if (!cookieValue) {
+      console.warn("[Auth] Missing session cookie");
+      return null;
+    }
+    try {
+      const secretKey = this.getSessionSecret();
+      const { payload } = await jwtVerify(cookieValue, secretKey, {
+        algorithms: ["HS256"]
+      });
+      const { openId, appId, name } = payload;
+      if (!isNonEmptyString(openId) || !isNonEmptyString(appId) || appId !== ENV.appId || typeof name !== "string") {
+        console.warn("[Auth] Session payload missing required fields");
+        return null;
+      }
+      return {
+        openId,
+        appId,
+        name
+      };
+    } catch (error) {
+      console.warn("[Auth] Session verification failed", String(error));
+      return null;
+    }
+  }
+  async getUserInfoWithJwt(jwtToken) {
+    const payload = {
+      jwtToken,
+      projectId: ENV.appId
+    };
+    const { data } = await this.client.post(
+      GET_USER_INFO_WITH_JWT_PATH,
+      payload
+    );
+    const loginMethod = this.deriveLoginMethod(
+      data?.platforms,
+      data?.platform ?? data.platform ?? null
+    );
+    return {
+      ...data,
+      platform: loginMethod,
+      loginMethod
+    };
+  }
+  async authenticateRequest(req) {
+    const cookies = this.parseCookies(req.headers.cookie);
+    let sessionToken = cookies.get(COOKIE_NAME);
+    if (!sessionToken && req.path.startsWith("/api/scheduled/")) {
+      const ticket = cookies.get("app_session_id");
+      const identity = await this.verifySession(ticket);
+      if (identity?.openId.startsWith(CRON_OPEN_ID_PREFIX))
+        sessionToken = ticket;
+    }
+    if (!sessionToken) {
+      const authHeader = req.headers.authorization;
+      if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+        sessionToken = authHeader.slice(7);
+      }
+    }
+    const session = await this.verifySession(sessionToken);
+    if (!session) {
+      throw ForbiddenError("Invalid session cookie");
+    }
+    if (session.openId.startsWith(CRON_OPEN_ID_PREFIX)) {
+      const userInfo = await this.getUserInfoWithJwt(sessionToken ?? "");
+      const taskUid = userInfo.taskUid ?? null;
+      if (!taskUid) {
+        throw ForbiddenError("Cron session missing task_uid");
+      }
+      return buildCronUser(userInfo);
+    }
+    const sessionUserId = session.openId;
+    const signedInAt = /* @__PURE__ */ new Date();
+    let user = await getUserByOpenId(sessionUserId);
+    if (!user) {
+      try {
+        const userInfo = await this.getUserInfoWithJwt(sessionToken ?? "");
+        await upsertUser({
+          openId: userInfo.openId,
+          name: userInfo.name || null,
+          email: userInfo.email ?? null,
+          loginMethod: userInfo.loginMethod ?? userInfo.platform ?? null,
+          lastSignedIn: signedInAt
+        });
+        user = await getUserByOpenId(userInfo.openId);
+      } catch (error) {
+        console.error("[Auth] Failed to sync user from OAuth");
+        throw ForbiddenError("Failed to sync user info");
+      }
+    }
+    if (!user) {
+      throw ForbiddenError("User not found");
+    }
+    await upsertUser({
+      openId: user.openId,
+      lastSignedIn: signedInAt
+    });
+    return user;
+  }
+};
+var CRON_OPEN_ID_PREFIX = "cron_";
+function buildCronUser(userInfo) {
+  const now = /* @__PURE__ */ new Date();
+  return {
+    id: -1,
+    openId: userInfo.openId,
+    name: userInfo.name || "Manus Scheduled Task",
+    email: null,
+    loginMethod: null,
+    role: "user",
+    createdAt: now,
+    updatedAt: now,
+    lastSignedIn: now,
+    taskUid: userInfo.taskUid ?? void 0,
+    isCron: true
+  };
+}
+var sdk = new SDKServer();
+
+// server/_core/oauth.ts
+function getQueryParam(req, key) {
+  const value = req.query[key];
+  return typeof value === "string" ? value : void 0;
+}
+function registerOAuthRoutes(app) {
+  app.get("/api/oauth/callback", async (req, res) => {
+    const code = getQueryParam(req, "code");
+    const state = getQueryParam(req, "state");
+    if (!code || !state) {
+      res.status(400).json({ error: "code and state are required" });
+      return;
+    }
+    const { nonce } = decodeOAuthState(state);
+    const expectedNonce = parseCookieHeader2(req.headers.cookie ?? "")[OAUTH_STATE_COOKIE];
+    if (!nonce || nonce !== expectedNonce) {
+      res.status(403).json({ error: "invalid oauth state" });
+      return;
+    }
+    res.clearCookie(OAUTH_STATE_COOKIE, { path: "/", secure: true, sameSite: "none" });
+    try {
+      const tokenResponse = await sdk.exchangeCodeForToken(code, state);
+      const userInfo = await sdk.getUserInfo(tokenResponse.accessToken);
+      if (!userInfo.openId) {
+        res.status(400).json({ error: "openId missing from user info" });
+        return;
+      }
+      await upsertUser({
+        openId: userInfo.openId,
+        name: userInfo.name || null,
+        email: userInfo.email ?? null,
+        loginMethod: userInfo.loginMethod ?? userInfo.platform ?? null,
+        lastSignedIn: /* @__PURE__ */ new Date()
+      });
+      const sessionToken = await sdk.createSessionToken(userInfo.openId, {
+        name: userInfo.name || "",
+        expiresInMs: ONE_YEAR_MS
+      });
+      const cookieOptions = getSessionCookieOptions(req);
+      res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
+      res.redirect(302, "/");
+    } catch (error) {
+      console.error("[OAuth] Callback failed", error instanceof Error ? error.message : "unknown error");
+      res.status(500).json({ error: "OAuth callback failed" });
+    }
+  });
+}
+
+// server/_core/publicConfig.ts
+function publicPlatformConfig(env = process.env) {
+  return {
+    projectId: env.MANUS_PROJECT_ID ?? "",
+    oauthPortalUrl: env.MANUS_OAUTH_PORTAL_URL ?? "",
+    apiUrl: env.MANUS_API_URL ?? "",
+    apiBrowserKey: env.MANUS_API_BROWSER_KEY ?? ""
+  };
+}
+function publicPlatformScript(env = process.env) {
+  const json2 = JSON.stringify(publicPlatformConfig(env)).replaceAll("<", "\\u003c");
+  return `window.__MANUS_CONFIG__=${json2};`;
+}
+
+// server/_core/systemRouter.ts
+import { z } from "zod";
+
+// server/_core/notification.ts
+import { TRPCError } from "@trpc/server";
+var TITLE_MAX_LENGTH = 1200;
+var CONTENT_MAX_LENGTH = 2e4;
+var trimValue = (value) => value.trim();
+var isNonEmptyString2 = (value) => typeof value === "string" && value.trim().length > 0;
+var buildEndpointUrl = (baseUrl) => {
+  const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+  return new URL(
+    "webdevtoken.v1.WebDevService/SendNotification",
+    normalizedBase
+  ).toString();
+};
+var validatePayload = (input) => {
+  if (!isNonEmptyString2(input.title)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Notification title is required."
+    });
+  }
+  if (!isNonEmptyString2(input.content)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Notification content is required."
+    });
+  }
+  const title = trimValue(input.title);
+  const content = trimValue(input.content);
+  if (title.length > TITLE_MAX_LENGTH) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Notification title must be at most ${TITLE_MAX_LENGTH} characters.`
+    });
+  }
+  if (content.length > CONTENT_MAX_LENGTH) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Notification content must be at most ${CONTENT_MAX_LENGTH} characters.`
+    });
+  }
+  return { title, content };
+};
+async function notifyOwner(payload) {
+  const { title, content } = validatePayload(payload);
+  if (!ENV.forgeApiUrl) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Notification service URL is not configured."
+    });
+  }
+  if (!ENV.forgeApiKey) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Notification service API key is not configured."
+    });
+  }
+  const endpoint = buildEndpointUrl(ENV.forgeApiUrl);
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${ENV.forgeApiKey}`,
+        "content-type": "application/json",
+        "connect-protocol-version": "1"
+      },
+      body: JSON.stringify({ title, content })
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      console.warn(
+        `[Notification] Failed to notify owner (${response.status} ${response.statusText})${detail ? `: ${detail}` : ""}`
+      );
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn("[Notification] Error calling notification service:", error);
+    return false;
+  }
+}
+
+// server/_core/trpc.ts
+import { initTRPC, TRPCError as TRPCError2 } from "@trpc/server";
+import superjson from "superjson";
+var t = initTRPC.context().create({
+  transformer: superjson
+});
+var router = t.router;
+var publicProcedure = t.procedure;
+var requireUser = t.middleware(async (opts) => {
+  const { ctx, next } = opts;
+  if (!ctx.user) {
+    throw new TRPCError2({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+  }
+  return next({
+    ctx: {
+      ...ctx,
+      user: ctx.user
+    }
+  });
+});
+var protectedProcedure = t.procedure.use(requireUser);
+var adminProcedure = t.procedure.use(
+  t.middleware(async (opts) => {
+    const { ctx, next } = opts;
+    if (!ctx.user || ctx.user.role !== "admin") {
+      throw new TRPCError2({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
+    }
+    return next({
+      ctx: {
+        ...ctx,
+        user: ctx.user
+      }
+    });
+  })
+);
+
+// server/_core/systemRouter.ts
+var systemRouter = router({
+  health: publicProcedure.input(
+    z.object({
+      timestamp: z.number().min(0, "timestamp cannot be negative")
+    })
+  ).query(() => ({
+    ok: true
+  })),
+  notifyOwner: adminProcedure.input(
+    z.object({
+      title: z.string().min(1, "title is required"),
+      content: z.string().min(1, "content is required")
+    })
+  ).mutation(async ({ input }) => {
+    const delivered = await notifyOwner(input);
+    return {
+      success: delivered
+    };
+  })
+});
+
+// server/routers.ts
+var appRouter = router({
+  // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
+  system: systemRouter,
+  auth: router({
+    me: publicProcedure.query((opts) => opts.ctx.user),
+    logout: publicProcedure.mutation(({ ctx }) => {
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      return {
+        success: true
+      };
+    })
+  })
+  // TODO: add feature routers here, e.g.
+  // todo: router({
+  //   list: protectedProcedure.query(({ ctx }) =>
+  //     db.getUserTodos(ctx.user.id)
+  //   ),
+  // }),
+});
+
+// server/_core/context.ts
+async function createContext(opts) {
+  let user = null;
+  try {
+    user = await sdk.authenticateRequest(opts.req);
+  } catch (error) {
+    user = null;
+  }
+  return {
+    req: opts.req,
+    res: opts.res,
+    user
+  };
+}
+
+// server/_core/static.ts
+import express from "express";
+import fs from "node:fs";
+import path from "node:path";
+function serveStatic(app) {
+  const distPath = false ? path.resolve(import.meta.dirname, "../..", "dist", "public") : path.resolve(import.meta.dirname, "public");
+  if (!fs.existsSync(path.join(distPath, "index.html"))) {
+    throw new Error("Production frontend build missing; build before startup");
+  }
+  app.use(
+    express.static(distPath, {
+      dotfiles: "deny",
+      setHeaders(res, filePath) {
+        if ([
+          "service-worker.js",
+          "manifest.json",
+          "manifest.webmanifest",
+          "index.html"
+        ].includes(path.basename(filePath))) {
+          res.setHeader("Cache-Control", "no-cache");
+        }
+      }
+    })
+  );
+  app.get("/404", (_req, res) => {
+    res.status(404).sendFile(path.join(distPath, "index.html"));
+  });
+  app.get("*", (req, res) => {
+    if (/^\/(?:api|manus-storage)(?:\/|$)/.test(req.path) || path.extname(req.path) || req.path.split("/").some((segment) => segment.startsWith("."))) {
+      res.status(404).type("text/plain").send("Not found");
+      return;
+    }
+    res.sendFile(path.join(distPath, "index.html"));
+  });
+}
+
+// server/_core/storageProxy.ts
+function isPublicStorageImageKey(key) {
+  if (!key || key.length > 1024 || !/^[A-Za-z0-9_./-]+$/.test(key))
+    return false;
+  if (key.split("/").some((segment) => !segment || segment === "." || segment === ".."))
+    return false;
+  return /^public\/.+\.(?:png|jpe?g|webp|gif|avif)$/i.test(key) || /^async-images\/[A-Za-z0-9_-]+\/image-\d+\.webp$/.test(key) || /^products\/[0-9a-f-]{36}_[0-9a-f]{8}\.(?:jpg|png|webp)$/i.test(key);
+}
+function registerStorageProxy(app) {
+  app.get("/manus-storage/*", async (req, res) => {
+    res.set("Cache-Control", "no-store").set("X-Content-Type-Options", "nosniff");
+    const key = req.params[0];
+    if (!isPublicStorageImageKey(key ?? "")) {
+      res.status(404).send("Not found");
+      return;
+    }
+    if (!ENV.forgeApiUrl || !ENV.forgeApiKey) {
+      res.status(503).send("Public image storage not configured");
+      return;
+    }
+    try {
+      const forgeUrl = new URL(
+        "v1/storage/presign/get",
+        ENV.forgeApiUrl.replace(/\/+$/, "") + "/"
+      );
+      forgeUrl.searchParams.set("path", key);
+      const forgeResp = await fetch(forgeUrl, {
+        headers: { Authorization: `Bearer ${ENV.forgeApiKey}` },
+        signal: AbortSignal.timeout(1e4),
+        redirect: "error"
+      });
+      if (!forgeResp.ok) {
+        res.status(forgeResp.status === 404 ? 404 : 502).send("Public image unavailable");
+        return;
+      }
+      const payload = await forgeResp.json();
+      const url = payload && typeof payload === "object" && "url" in payload ? payload.url : void 0;
+      if (typeof url !== "string" || new URL(url).protocol !== "https:") {
+        res.status(502).send("Public image unavailable");
+        return;
+      }
+      res.redirect(307, url);
+    } catch {
+      res.status(502).send("Public image unavailable");
+    }
+  });
+}
+
+// shared/shop.ts
+var products2 = [
+  {
+    id: "linen",
+    title: "pLinen",
+    description: "dLinen",
+    category: "women",
+    image: "/manus-storage/async-images/7EUbCEfXBrXkU13bu4LJiW/image-2.webp",
+    prices: [245e3, 225e3, 21e4, 195e3],
+    bestSeller: true,
+    color: "#ded6c6"
+  },
+  {
+    id: "overshirt",
+    title: "pOvershirt",
+    description: "dOvershirt",
+    category: "men",
+    image: "/manus-storage/async-images/7EUbCEfXBrXkU13bu4LJiW/image-3.webp",
+    prices: [185e3, 17e4, 16e4, 145e3],
+    bestSeller: true,
+    color: "#273657"
+  },
+  {
+    id: "hoodie",
+    title: "pHoodie",
+    description: "dHoodie",
+    category: "streetwear",
+    image: "/manus-storage/async-images/7EUbCEfXBrXkU13bu4LJiW/image-4.webp",
+    prices: [22e4, 2e5, 185e3, 17e4],
+    bestSeller: false,
+    newArrival: true,
+    color: "#c07442"
+  },
+  {
+    id: "denim",
+    title: "pDenim",
+    description: "dDenim",
+    category: "women",
+    image: "/manus-storage/async-images/7EUbCEfXBrXkU13bu4LJiW/image-5.webp",
+    prices: [205e3, 185e3, 175e3, 16e4],
+    bestSeller: true,
+    color: "#9eb4c5"
+  },
+  {
+    id: "tee",
+    title: "pTee",
+    description: "dTee",
+    category: "men",
+    image: "/manus-storage/async-images/j5cgyMRy5nA7q5eTDSM9ZB/image-1.webp",
+    prices: [95e3, 85e3, 78e3, 7e4],
+    bestSeller: true,
+    color: "#9da993"
+  },
+  {
+    id: "dress",
+    title: "pDress",
+    description: "dDress",
+    category: "women",
+    image: "/manus-storage/async-images/j5cgyMRy5nA7q5eTDSM9ZB/image-2.webp",
+    prices: [23e4, 21e4, 195e3, 18e4],
+    bestSeller: false,
+    newArrival: true,
+    color: "#303033"
+  },
+  {
+    id: "cargo",
+    title: "pCargo",
+    description: "dCargo",
+    category: "streetwear",
+    image: "/manus-storage/async-images/j5cgyMRy5nA7q5eTDSM9ZB/image-3.webp",
+    prices: [195e3, 175e3, 165e3, 15e4],
+    bestSeller: false,
+    color: "#c5b9a4"
+  }
+];
+var packages = [
+  {
+    id: "market",
+    name: "package1",
+    description: "package1Desc",
+    tag: "packageTag1",
+    price: 6900,
+    includes: ["package1Include1", "package1Include2"],
+    excludes: "package1Exclude"
+  },
+  {
+    id: "suppliers",
+    name: "package2",
+    description: "package2Desc",
+    tag: "packageTag2",
+    price: 6900,
+    includes: ["package2Include1", "package2Include2", "package2Include3"]
+  },
+  {
+    id: "oem",
+    name: "package3",
+    description: "package3Desc",
+    tag: "packageTag3",
+    price: 16900,
+    includes: ["package3Include1", "package3Include2"],
+    excludes: "package3Exclude"
+  }
+];
+var trackingRecords = [
+  {
+    id: "VNLA-1001",
+    weight: 18.6,
+    garments: 62,
+    parcels: 2,
+    stage: 3,
+    rate: 5e5,
+    updated: "2026-11-27"
+  },
+  {
+    id: "VNLA-1002",
+    weight: 32.4,
+    garments: 108,
+    parcels: 3,
+    stage: 4,
+    rate: 5e5,
+    updated: "2026-11-27"
+  },
+  {
+    id: "VNLA-1003",
+    weight: 8.4,
+    garments: 28,
+    parcels: 1,
+    stage: 2,
+    rate: 5e5,
+    updated: "2026-11-27"
+  }
+];
+function shippingEstimate(value, mode) {
+  const valid = Number.isFinite(value) && value > 0 && (mode === "weight" || Number.isInteger(value));
+  const weight = mode === "count" ? value * 0.3 : value;
+  return { valid, weight, rate: valid && weight < 50 ? 5e5 : null };
+}
+var WHATSAPP_NUMBER = import.meta.env?.VITE_WHATSAPP_NUMBER || "";
+
+// server/productRepository.ts
+import { and, desc, eq as eq2, isNull } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+
+// server/productValidation.ts
+var productLanguages = ["lo", "th", "en", "vi"];
+var productCategories = [
+  "men",
+  "women",
+  "streetwear"
+];
+var ProductApiError = class extends Error {
+  constructor(status, code) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.name = "ProductApiError";
+  }
+};
+function isRecord(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+function invalid(field) {
+  throw new ProductApiError(400, `INVALID_${field.toUpperCase()}`);
+}
+function assertAllowedKeys(input) {
+  const allowed = /* @__PURE__ */ new Set([
+    "names",
+    "descriptions",
+    "category",
+    "prices",
+    "imageKey",
+    "color",
+    "bestSeller",
+    "newArrival",
+    "published"
+  ]);
+  if (Object.keys(input).some((key) => !allowed.has(key)))
+    invalid("product_fields");
+}
+function parseTexts(value, field) {
+  if (!isRecord(value)) invalid(field);
+  const actualKeys = Object.keys(value).sort();
+  const expectedKeys = [...productLanguages].sort();
+  if (actualKeys.length !== expectedKeys.length || actualKeys.some((key, index) => key !== expectedKeys[index])) {
+    invalid(field);
+  }
+  const result = {};
+  for (const language of productLanguages) {
+    const text2 = value[language];
+    const maxLength = field === "names" ? 200 : 5e3;
+    if (typeof text2 !== "string" || !text2.trim() || text2.length > maxLength)
+      invalid(field);
+    result[language] = text2.trim();
+  }
+  return result;
+}
+function parseCategory(value) {
+  if (typeof value !== "string" || !productCategories.includes(value)) {
+    invalid("category");
+  }
+  return value;
+}
+function parsePrices(value) {
+  if (!Array.isArray(value) || value.length !== 4) invalid("prices");
+  if (value.some(
+    (price) => !Number.isSafeInteger(price) || price <= 0 || price > 1e9
+  ) || !(value[0] > value[1] && value[1] > value[2] && value[2] > value[3])) {
+    invalid("prices");
+  }
+  return [...value];
+}
+function parseImageKey(value) {
+  if (value === null) return null;
+  if (typeof value !== "string" || value.length > 255 || !/^[A-Za-z0-9][A-Za-z0-9_./-]*$/.test(value) || value.includes("//") || value.split("/").some((segment) => segment === "." || segment === "..")) {
+    invalid("image_key");
+  }
+  return value;
+}
+function parseColor(value) {
+  if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value))
+    invalid("color");
+  return value.toLowerCase();
+}
+function parseBoolean(value, field) {
+  if (typeof value !== "boolean") invalid(field);
+  return value;
+}
+function parseCreateProduct(value) {
+  if (!isRecord(value)) invalid("product");
+  assertAllowedKeys(value);
+  if (!("names" in value)) invalid("names");
+  if (!("descriptions" in value)) invalid("descriptions");
+  if (!("category" in value)) invalid("category");
+  if (!("prices" in value)) invalid("prices");
+  const product = {
+    names: parseTexts(value.names, "names"),
+    descriptions: parseTexts(value.descriptions, "descriptions"),
+    category: parseCategory(value.category),
+    prices: parsePrices(value.prices),
+    imageKey: value.imageKey === void 0 ? null : parseImageKey(value.imageKey),
+    color: value.color === void 0 ? "#ded6c6" : parseColor(value.color),
+    bestSeller: value.bestSeller === void 0 ? false : parseBoolean(value.bestSeller, "bestSeller"),
+    newArrival: value.newArrival === void 0 ? false : parseBoolean(value.newArrival, "newArrival"),
+    published: value.published === void 0 ? false : parseBoolean(value.published, "published")
+  };
+  if (product.published && !product.imageKey) {
+    throw new ProductApiError(400, "PUBLISHED_PRODUCT_REQUIRES_IMAGE");
+  }
+  return product;
+}
+function parseProductPatch(value) {
+  if (!isRecord(value)) invalid("product");
+  assertAllowedKeys(value);
+  if (Object.keys(value).length === 0) invalid("product_fields");
+  const patch = {};
+  if ("names" in value) patch.names = parseTexts(value.names, "names");
+  if ("descriptions" in value)
+    patch.descriptions = parseTexts(value.descriptions, "descriptions");
+  if ("category" in value) patch.category = parseCategory(value.category);
+  if ("prices" in value) patch.prices = parsePrices(value.prices);
+  if ("imageKey" in value) patch.imageKey = parseImageKey(value.imageKey);
+  if ("color" in value) patch.color = parseColor(value.color);
+  if ("bestSeller" in value)
+    patch.bestSeller = parseBoolean(value.bestSeller, "bestSeller");
+  if ("newArrival" in value)
+    patch.newArrival = parseBoolean(value.newArrival, "newArrival");
+  if ("published" in value)
+    patch.published = parseBoolean(value.published, "published");
+  return patch;
+}
+
+// server/productRepository.ts
+function asIsoString(value) {
+  return (value instanceof Date ? value : new Date(value)).toISOString();
+}
+function imageUrl(key) {
+  return key ? `/manus-storage/${key}` : null;
+}
+function toAdminProduct(product) {
+  return {
+    id: product.id,
+    names: product.names,
+    descriptions: product.descriptions,
+    category: product.category,
+    prices: product.prices,
+    imageKey: product.imageKey,
+    image: imageUrl(product.imageKey),
+    color: product.color,
+    bestSeller: Boolean(product.bestSeller),
+    newArrival: Boolean(product.newArrival),
+    published: Boolean(product.published),
+    isSample: Boolean(product.isSample),
+    createdAt: asIsoString(product.createdAt),
+    updatedAt: asIsoString(product.updatedAt)
+  };
+}
+function toPublicProduct(product) {
+  return {
+    id: product.id,
+    title: "products",
+    description: "productDetails",
+    category: product.category,
+    image: imageUrl(product.imageKey) ?? "",
+    prices: product.prices,
+    bestSeller: Boolean(product.bestSeller),
+    newArrival: Boolean(product.newArrival),
+    color: product.color,
+    localized: {
+      names: product.names,
+      descriptions: product.descriptions
+    }
+  };
+}
+async function database() {
+  const db = await getDb();
+  if (!db) throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
+  return db;
+}
+async function requireProduct(db, id) {
+  const [product] = await retryRead(
+    () => db.select().from(products).where(and(eq2(products.id, id), isNull(products.deletedAt))).limit(1)
+  );
+  if (!product) throw new ProductApiError(404, "PRODUCT_NOT_FOUND");
+  return product;
+}
+async function assertImageAllowed(db, imageKey, uploaderOpenId, existingImageKey = null) {
+  if (!imageKey || imageKey === existingImageKey) return;
+  const [upload] = await retryRead(
+    () => db.select({ uploaderOpenId: productImages.uploaderOpenId }).from(productImages).where(eq2(productImages.key, imageKey)).limit(1)
+  );
+  if (!upload || upload.uploaderOpenId !== uploaderOpenId) {
+    throw new ProductApiError(409, "IMAGE_NOT_OWNED_BY_ADMIN");
+  }
+}
+async function listAdminProducts() {
+  try {
+    const db = await database();
+    const rows = await retryRead(
+      () => db.select().from(products).where(isNull(products.deletedAt)).orderBy(desc(products.updatedAt))
+    );
+    return rows.map(toAdminProduct);
+  } catch (error) {
+    if (error instanceof ProductApiError) throw error;
+    throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
+  }
+}
+async function listCatalogProducts() {
+  try {
+    const db = await database();
+    const rows = await retryRead(
+      () => db.select().from(products).where(and(eq2(products.published, true), isNull(products.deletedAt))).orderBy(desc(products.createdAt))
+    );
+    return {
+      products: rows.map(toPublicProduct),
+      demo: rows.some((product) => Boolean(product.isSample))
+    };
+  } catch (error) {
+    if (error instanceof ProductApiError) throw error;
+    throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
+  }
+}
+async function createProduct(input, adminOpenId) {
+  try {
+    const db = await database();
+    if (input.published && !input.imageKey) {
+      throw new ProductApiError(400, "PUBLISHED_PRODUCT_REQUIRES_IMAGE");
+    }
+    await assertImageAllowed(db, input.imageKey, adminOpenId);
+    const id = randomUUID();
+    const now = /* @__PURE__ */ new Date();
+    await db.insert(products).values({
+      id,
+      ...input,
+      isSample: false,
+      createdAt: now,
+      updatedAt: now
+    });
+    const product = await requireProduct(db, id);
+    return toAdminProduct(product);
+  } catch (error) {
+    if (error instanceof ProductApiError) throw error;
+    const code = error?.code;
+    if (code === "ER_DUP_ENTRY")
+      throw new ProductApiError(409, "PRODUCT_CONFLICT");
+    throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
+  }
+}
+async function updateProduct(id, patch, adminOpenId) {
+  try {
+    const db = await database();
+    return await db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(products).where(and(eq2(products.id, id), isNull(products.deletedAt))).limit(1).for("update");
+      if (!existing) throw new ProductApiError(404, "PRODUCT_NOT_FOUND");
+      const nextImageKey = patch.imageKey === void 0 ? existing.imageKey : patch.imageKey;
+      const nextPublished = patch.published === void 0 ? existing.published : patch.published;
+      if (nextPublished && !nextImageKey) {
+        throw new ProductApiError(400, "PUBLISHED_PRODUCT_REQUIRES_IMAGE");
+      }
+      if (patch.imageKey !== void 0) {
+        await assertImageAllowed(
+          tx,
+          patch.imageKey,
+          adminOpenId,
+          existing.imageKey
+        );
+      }
+      await tx.update(products).set({ ...patch, isSample: false, updatedAt: /* @__PURE__ */ new Date() }).where(and(eq2(products.id, id), isNull(products.deletedAt)));
+      const updated = await requireProduct(tx, id);
+      return toAdminProduct(updated);
+    });
+  } catch (error) {
+    if (error instanceof ProductApiError) throw error;
+    throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
+  }
+}
+async function softDeleteProduct(id) {
+  try {
+    const db = await database();
+    await requireProduct(db, id);
+    const now = /* @__PURE__ */ new Date();
+    await db.update(products).set({ deletedAt: now, updatedAt: now }).where(and(eq2(products.id, id), isNull(products.deletedAt)));
+  } catch (error) {
+    if (error instanceof ProductApiError) throw error;
+    throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
+  }
+}
+async function recordProductImageUpload(input) {
+  try {
+    const db = await database();
+    await db.insert(productImages).values(input);
+  } catch {
+    throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
+  }
+}
+
+// server/shopRoutes.ts
+function registerShopRoutes(app) {
+  app.get("/api/catalog", async (_req, res) => {
+    if (!isDatabaseConfigured()) {
+      res.json({ products: products2, packages, demo: true });
+      return;
+    }
+    try {
+      const catalog = await listCatalogProducts();
+      res.json({ ...catalog, packages });
+    } catch (error) {
+      if (error instanceof ProductApiError) {
+        res.status(error.status).json({ error: error.code });
+        return;
+      }
+      res.status(503).json({ error: "DATABASE_UNAVAILABLE" });
+    }
+  });
+  app.get("/api/tracking/:id", (req, res) => {
+    const id = String(req.params.id).trim().toUpperCase();
+    if (!/^VNLA-\d{4}$/.test(id)) {
+      res.status(400).json({ error: "INVALID_TRACKING_ID" });
+      return;
+    }
+    const record = trackingRecords.find((record2) => record2.id === id);
+    if (!record) {
+      res.status(404).json({ error: "TRACKING_NOT_FOUND" });
+      return;
+    }
+    res.set("Cache-Control", "no-store").json({ record, demo: true });
+  });
+  app.get("/api/shipping-estimate", (req, res) => {
+    const mode = req.query.mode === "count" ? "count" : "weight";
+    const estimate = shippingEstimate(Number(req.query.value), mode);
+    if (!estimate.valid) {
+      res.status(400).json({ error: "INVALID_INPUT" });
+      return;
+    }
+    res.json({
+      ...estimate,
+      currency: "VND",
+      settlementCurrency: "LAK",
+      garmentWeightAssumptionKg: mode === "count" ? 0.3 : null
+    });
+  });
+}
+
+// server/productRoutes.ts
+import express2 from "express";
+
+// server/productImages.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+import sharp from "sharp";
+
+// server/storage.ts
+function getForgeConfig() {
+  const forgeUrl = ENV.forgeApiUrl;
+  const forgeKey = ENV.forgeApiKey;
+  if (!forgeUrl || !forgeKey) {
+    throw new Error(
+      "Storage config missing: set MANUS_API_URL and MANUS_API_KEY"
+    );
+  }
+  return { forgeUrl: forgeUrl.replace(/\/+$/, ""), forgeKey };
+}
+function normalizeKey(relKey) {
+  return relKey.replace(/^\/+/, "");
+}
+function appendHashSuffix(relKey) {
+  const hash = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+  const lastDot = relKey.lastIndexOf(".");
+  if (lastDot === -1) return `${relKey}_${hash}`;
+  return `${relKey.slice(0, lastDot)}_${hash}${relKey.slice(lastDot)}`;
+}
+async function storagePut(relKey, data, contentType = "application/octet-stream") {
+  const { forgeUrl, forgeKey } = getForgeConfig();
+  const key = appendHashSuffix(normalizeKey(relKey));
+  const presignUrl = new URL("v1/storage/presign/put", forgeUrl + "/");
+  presignUrl.searchParams.set("path", key);
+  const presignResp = await fetch(presignUrl, {
+    headers: { Authorization: `Bearer ${forgeKey}` }
+  });
+  if (!presignResp.ok) {
+    const msg = await presignResp.text().catch(() => presignResp.statusText);
+    throw new Error(`Storage presign failed (${presignResp.status}): ${msg}`);
+  }
+  const { url: s3Url } = await presignResp.json();
+  if (!s3Url) throw new Error("Forge returned empty presign URL");
+  const blob = typeof data === "string" ? new Blob([data], { type: contentType }) : new Blob([data], { type: contentType });
+  const uploadResp = await fetch(s3Url, {
+    method: "PUT",
+    headers: { "Content-Type": contentType },
+    body: blob
+  });
+  if (!uploadResp.ok) {
+    throw new Error(`Storage upload to S3 failed (${uploadResp.status})`);
+  }
+  return { key, url: `/manus-storage/${key}` };
+}
+async function storageGetSignedUrl(relKey, expiresSeconds) {
+  const { forgeUrl, forgeKey } = getForgeConfig();
+  const key = normalizeKey(relKey);
+  const getUrl = new URL("v1/storage/presign/get", forgeUrl + "/");
+  getUrl.searchParams.set("path", key);
+  if (expiresSeconds !== void 0) {
+    if (!Number.isSafeInteger(expiresSeconds) || expiresSeconds < 1) {
+      throw new Error("Invalid signed URL expiry");
+    }
+    getUrl.searchParams.set("expires", String(expiresSeconds));
+  }
+  const resp = await fetch(getUrl, {
+    headers: { Authorization: `Bearer ${forgeKey}` }
+  });
+  if (!resp.ok) {
+    const msg = await resp.text().catch(() => resp.statusText);
+    throw new Error(`Storage signed URL failed (${resp.status}): ${msg}`);
+  }
+  const { url } = await resp.json();
+  if (!url) throw new Error("Storage did not return a download URL");
+  return url;
+}
+
+// server/productImages.ts
+var MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
+var acceptedMimeTypes = {
+  "image/jpeg": { format: "jpeg", extension: "jpg" },
+  "image/png": { format: "png", extension: "png" },
+  "image/webp": { format: "webp", extension: "webp" }
+};
+function decodeUploadFileName(headerValue) {
+  if (!headerValue) return null;
+  if (headerValue.length > 768)
+    throw new ProductApiError(400, "INVALID_FILE_NAME");
+  let decoded;
+  try {
+    decoded = decodeURIComponent(headerValue);
+  } catch {
+    throw new ProductApiError(400, "INVALID_FILE_NAME");
+  }
+  const normalized = decoded.replaceAll("\\", "/").split("/").pop()?.trim() ?? "";
+  if (!normalized || normalized.length > 255 || /[\u0000-\u001f\u007f]/.test(normalized)) {
+    throw new ProductApiError(400, "INVALID_FILE_NAME");
+  }
+  return normalized;
+}
+async function uploadProductImage(input) {
+  const { data, uploaderOpenId, originalFileName } = input;
+  if (!Buffer.isBuffer(data) || data.length === 0) {
+    throw new ProductApiError(400, "IMAGE_BODY_REQUIRED");
+  }
+  if (data.length > MAX_PRODUCT_IMAGE_BYTES) {
+    throw new ProductApiError(413, "IMAGE_TOO_LARGE");
+  }
+  const mimeType = input.mimeType.split(";", 1)[0].trim().toLowerCase();
+  if (!(mimeType in acceptedMimeTypes)) {
+    throw new ProductApiError(415, "UNSUPPORTED_IMAGE_TYPE");
+  }
+  const acceptedType = acceptedMimeTypes[mimeType];
+  let format;
+  try {
+    const decoder = sharp(data, {
+      failOn: "error",
+      limitInputPixels: 25e6,
+      sequentialRead: true
+    });
+    const metadata = await decoder.metadata();
+    format = metadata.format;
+    if (!metadata.width || !metadata.height || metadata.width * metadata.height > 25e6) {
+      throw new Error("Image dimensions rejected");
+    }
+    await decoder.stats();
+  } catch {
+    throw new ProductApiError(415, "INVALID_IMAGE_DATA");
+  }
+  if (format !== acceptedType.format) {
+    throw new ProductApiError(415, "IMAGE_MIME_MISMATCH");
+  }
+  const requestedKey = `products/${randomUUID2()}.${acceptedType.extension}`;
+  let stored;
+  try {
+    stored = await storagePut(requestedKey, data, mimeType);
+  } catch {
+    throw new ProductApiError(503, "STORAGE_UNAVAILABLE");
+  }
+  await recordProductImageUpload({
+    key: stored.key,
+    uploaderOpenId,
+    mimeType,
+    sizeBytes: data.length,
+    originalFileName
+  });
+  return {
+    key: stored.key,
+    url: stored.url,
+    mimeType,
+    sizeBytes: data.length
+  };
+}
+
+// server/productRoutes.ts
+var JSON_BODY_LIMIT = "256kb";
+var PRODUCT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function sendError(res, status, code) {
+  res.set("Cache-Control", "no-store").status(status).json({ error: code });
+}
+function sendThrownError(res, error) {
+  if (error instanceof ProductApiError) {
+    sendError(res, error.status, error.code);
+    return;
+  }
+  sendError(res, 500, "INTERNAL_ERROR");
+}
+function requireAdmin(req, res, next) {
+  res.set("Cache-Control", "no-store");
+  void sdk.authenticateRequest(req).then((user) => {
+    if (user.role !== "admin") {
+      sendError(res, 403, "ADMIN_REQUIRED");
+      return;
+    }
+    req.loomLinkAdmin = user;
+    next();
+  }).catch((error) => {
+    if (error instanceof HttpError && error.statusCode === 403) {
+      if (error.message === "Invalid session cookie" || error.message === "User not found") {
+        sendError(res, 401, "AUTHENTICATION_REQUIRED");
+      } else if (error.message === "Failed to sync user info") {
+        sendError(res, 503, "AUTHENTICATION_UNAVAILABLE");
+      } else {
+        sendError(res, 403, "ADMIN_REQUIRED");
+      }
+      return;
+    }
+    sendError(
+      res,
+      isDatabaseConfigured() ? 503 : 401,
+      isDatabaseConfigured() ? "DATABASE_UNAVAILABLE" : "AUTHENTICATION_REQUIRED"
+    );
+  });
+}
+function currentAdmin(req) {
+  const user = req.loomLinkAdmin;
+  if (!user) throw new ProductApiError(401, "AUTHENTICATION_REQUIRED");
+  return user;
+}
+function requireAdminMutationHeader(req, res, next) {
+  if (req.get("X-LoomLink-Admin") !== "1") {
+    sendError(res, 403, "CSRF_HEADER_REQUIRED");
+    return;
+  }
+  next();
+}
+function parseJsonBody(req, res, next) {
+  if (!req.is(["application/json", "application/*+json"])) {
+    sendError(res, 415, "JSON_REQUIRED");
+    return;
+  }
+  express2.json({ limit: JSON_BODY_LIMIT })(req, res, (error) => {
+    if (!error) {
+      next();
+      return;
+    }
+    const parserError = error;
+    if (parserError.type === "entity.too.large") {
+      sendError(res, 413, "REQUEST_TOO_LARGE");
+    } else {
+      sendError(res, 400, "INVALID_JSON");
+    }
+  });
+}
+function parseRawImageBody(req, res, next) {
+  express2.raw({ type: "*/*", limit: MAX_PRODUCT_IMAGE_BYTES })(
+    req,
+    res,
+    (error) => {
+      if (!error) {
+        next();
+        return;
+      }
+      const parserError = error;
+      if (parserError.type === "entity.too.large") {
+        sendError(res, 413, "IMAGE_TOO_LARGE");
+      } else {
+        sendError(res, 400, "INVALID_IMAGE_BODY");
+      }
+    }
+  );
+}
+function asyncRoute(handler) {
+  return (req, res, _next) => {
+    void handler(req, res).catch((error) => sendThrownError(res, error));
+  };
+}
+function productIdFromRequest(req) {
+  const id = req.params.id;
+  if (!PRODUCT_ID_PATTERN.test(id))
+    throw new ProductApiError(400, "INVALID_PRODUCT_ID");
+  return id;
+}
+function registerProductRoutes(app) {
+  app.get(
+    "/api/admin/products",
+    requireAdmin,
+    asyncRoute(async (_req, res) => {
+      const products3 = await listAdminProducts();
+      res.json({ products: products3 });
+    })
+  );
+  app.post(
+    "/api/admin/products",
+    requireAdmin,
+    requireAdminMutationHeader,
+    parseJsonBody,
+    asyncRoute(async (req, res) => {
+      const product = await createProduct(
+        parseCreateProduct(req.body),
+        currentAdmin(req).openId
+      );
+      res.status(201).json({ product });
+    })
+  );
+  app.patch(
+    "/api/admin/products/:id",
+    requireAdmin,
+    requireAdminMutationHeader,
+    parseJsonBody,
+    asyncRoute(async (req, res) => {
+      const id = productIdFromRequest(req);
+      const product = await updateProduct(
+        id,
+        parseProductPatch(req.body),
+        currentAdmin(req).openId
+      );
+      res.json({ product });
+    })
+  );
+  app.delete(
+    "/api/admin/products/:id",
+    requireAdmin,
+    requireAdminMutationHeader,
+    asyncRoute(async (req, res) => {
+      const id = productIdFromRequest(req);
+      await softDeleteProduct(id);
+      res.status(204).end();
+    })
+  );
+  app.post(
+    "/api/admin/product-images",
+    requireAdmin,
+    requireAdminMutationHeader,
+    parseRawImageBody,
+    asyncRoute(async (req, res) => {
+      const contentType = req.get("Content-Type") ?? "";
+      const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const originalFileName = decodeUploadFileName(req.get("X-File-Name"));
+      const result = await uploadProductImage({
+        data,
+        mimeType: contentType,
+        originalFileName,
+        uploaderOpenId: currentAdmin(req).openId
+      });
+      res.status(201).json(result);
+    })
+  );
+}
+
+// server/orderRoutes.ts
+import express3 from "express";
+
+// server/orderRepository.ts
+import { createHash, randomBytes, randomUUID as randomUUID3 } from "node:crypto";
+import {
+  and as and2,
+  asc,
+  count,
+  desc as desc2,
+  eq as eq3,
+  inArray,
+  isNull as isNull2,
+  like,
+  or,
+  sql as sql2
+} from "drizzle-orm";
+
+// shared/orders.ts
+var paymentStates = [
+  "unpaid",
+  "reported",
+  "verified",
+  "rejected"
+];
+var fulfillmentStates = [
+  "pending",
+  "supplier_ordered",
+  "in_transit_vietnam",
+  "halfway",
+  "arrived_laos",
+  "laos_warehouse",
+  "local_delivery",
+  "delivered"
+];
+function nextFulfillmentState(state) {
+  return fulfillmentStates[fulfillmentStates.indexOf(state) + 1] ?? null;
+}
+
+// server/orderValidation.ts
+var OrderApiError = class extends Error {
+  constructor(status, code) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.name = "OrderApiError";
+  }
+};
+var LANGUAGES = ["lo", "th", "en", "vi"];
+var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+var PRODUCT_ID_PATTERN2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+var MAX_LINES = 20;
+var MAX_PAYMENT_SLIP_BASE64_LENGTH = Math.ceil(5 * 1024 * 1024 / 3) * 4;
+var PAYMENT_SLIP_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp"
+];
+function isRecord2(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function invalid2(field) {
+  throw new OrderApiError(400, `INVALID_${field.toUpperCase()}`);
+}
+function onlyKeys(value, allowed) {
+  if (Object.keys(value).some((key) => !allowed.includes(key))) invalid2("fields");
+}
+function boundedText(value, field, max, required = true) {
+  if (typeof value !== "string") invalid2(field);
+  const normalized = value.trim();
+  if (required && !normalized || normalized.length > max) invalid2(field);
+  return normalized;
+}
+function parseCreateOrder(value) {
+  if (!isRecord2(value)) invalid2("order");
+  onlyKeys(value, [
+    "idempotencyKey",
+    "language",
+    "customerName",
+    "contact",
+    "deliveryAddress",
+    "customerNote",
+    "items"
+  ]);
+  const idempotencyKey = value.idempotencyKey;
+  if (typeof idempotencyKey !== "string" || !UUID_PATTERN.test(idempotencyKey)) {
+    invalid2("idempotency_key");
+  }
+  const language = value.language;
+  if (typeof language !== "string" || !LANGUAGES.includes(language)) {
+    invalid2("language");
+  }
+  if (!Array.isArray(value.items) || value.items.length < 1 || value.items.length > MAX_LINES) {
+    invalid2("items");
+  }
+  if (value.customerNote !== void 0 && typeof value.customerNote !== "string") {
+    invalid2("customer_note");
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const items = value.items.map((raw) => {
+    if (!isRecord2(raw)) invalid2("items");
+    onlyKeys(raw, ["productId", "quantity"]);
+    const productId = raw.productId;
+    const quantity = raw.quantity;
+    if (typeof productId !== "string" || !PRODUCT_ID_PATTERN2.test(productId)) {
+      invalid2("product_id");
+    }
+    const canonicalProductId = productId.toLowerCase();
+    if (seen.has(canonicalProductId)) {
+      throw new OrderApiError(400, "DUPLICATE_PRODUCT");
+    }
+    seen.add(canonicalProductId);
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 9999) {
+      invalid2("quantity");
+    }
+    return { productId: canonicalProductId, quantity };
+  });
+  return {
+    idempotencyKey: idempotencyKey.toLowerCase(),
+    language,
+    customerName: boundedText(value.customerName, "customer_name", 200),
+    contact: boundedText(value.contact, "contact", 200),
+    deliveryAddress: boundedText(
+      value.deliveryAddress,
+      "delivery_address",
+      2e3
+    ),
+    customerNote: boundedText(
+      value.customerNote ?? "",
+      "customer_note",
+      2e3,
+      false
+    ),
+    // Deterministic ordering means semantically identical carts hash identically.
+    items: items.sort((a, b) => a.productId.localeCompare(b.productId))
+  };
+}
+function parseReportPayment(value) {
+  if (!isRecord2(value)) invalid2("payment_report");
+  onlyKeys(value, ["amountLak", "transferredAt", "reference", "note", "slip"]);
+  if (!Number.isSafeInteger(value.amountLak) || value.amountLak <= 0) {
+    invalid2("amount_lak");
+  }
+  if (value.note !== void 0 && typeof value.note !== "string") {
+    invalid2("payment_note");
+  }
+  if (typeof value.transferredAt !== "string") invalid2("transferred_at");
+  const rawDate = value.transferredAt.trim();
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(rawDate);
+  const isDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(
+    rawDate
+  );
+  if (!isDateOnly && !isDateTime) invalid2("transferred_at");
+  const [year, month, day] = rawDate.slice(0, 10).split("-").map(Number);
+  const calendarDate = new Date(Date.UTC(year, month - 1, day));
+  if (calendarDate.getUTCFullYear() !== year || calendarDate.getUTCMonth() !== month - 1 || calendarDate.getUTCDate() !== day) {
+    invalid2("transferred_at");
+  }
+  const date = new Date(isDateOnly ? `${rawDate}T00:00:00.000Z` : rawDate);
+  if (!Number.isFinite(date.getTime())) {
+    invalid2("transferred_at");
+  }
+  if (date.getTime() > Date.now())
+    throw new OrderApiError(400, "TRANSFER_DATE_IN_FUTURE");
+  let reference;
+  if (value.reference !== void 0) {
+    reference = boundedText(value.reference, "transfer_reference", 160, false);
+    if (!reference) reference = void 0;
+  }
+  let slip;
+  if (value.slip !== void 0) {
+    if (!isRecord2(value.slip)) invalid2("payment_slip");
+    onlyKeys(value.slip, ["mimeType", "base64"]);
+    if (typeof value.slip.mimeType !== "string" || !PAYMENT_SLIP_MIME_TYPES.includes(
+      value.slip.mimeType
+    )) {
+      throw new OrderApiError(415, "UNSUPPORTED_SLIP_TYPE");
+    }
+    if (typeof value.slip.base64 !== "string" || !value.slip.base64) {
+      invalid2("payment_slip_data");
+    }
+    if (value.slip.base64.length > MAX_PAYMENT_SLIP_BASE64_LENGTH) {
+      throw new OrderApiError(413, "SLIP_TOO_LARGE");
+    }
+    slip = {
+      mimeType: value.slip.mimeType,
+      base64: value.slip.base64
+    };
+  }
+  if (!reference && !slip) {
+    throw new OrderApiError(400, "PAYMENT_REFERENCE_OR_SLIP_REQUIRED");
+  }
+  return {
+    amountLak: value.amountLak,
+    transferredAt: date.toISOString(),
+    ...reference ? { reference } : {},
+    note: boundedText(value.note ?? "", "payment_note", 1e3, false),
+    ...slip ? { slip } : {}
+  };
+}
+function parsePaymentDecision(value) {
+  if (!isRecord2(value)) invalid2("payment_decision");
+  onlyKeys(value, ["decision", "note"]);
+  if (value.decision !== "verified" && value.decision !== "rejected")
+    invalid2("decision");
+  return {
+    decision: value.decision,
+    note: boundedText(value.note, "note", 1e3, false)
+  };
+}
+function parseFulfillment(value) {
+  if (!isRecord2(value)) invalid2("fulfillment");
+  onlyKeys(value, ["state", "note"]);
+  if (typeof value.state !== "string" || !fulfillmentStates.includes(value.state)) {
+    invalid2("fulfillment_state");
+  }
+  return {
+    state: value.state,
+    ...value.note === void 0 ? {} : { note: boundedText(value.note, "note", 1e3, false) }
+  };
+}
+function parseShipping(value) {
+  if (!isRecord2(value)) invalid2("shipping");
+  onlyKeys(value, ["shippingLak", "note"]);
+  if (value.shippingLak !== null && (!Number.isSafeInteger(value.shippingLak) || value.shippingLak < 0)) {
+    invalid2("shipping_lak");
+  }
+  return {
+    shippingLak: value.shippingLak,
+    ...value.note === void 0 ? {} : { note: boundedText(value.note, "note", 1e3, false) }
+  };
+}
+function parseStaffRole(value) {
+  if (!isRecord2(value)) invalid2("staff_role");
+  onlyKeys(value, ["role"]);
+  if (value.role !== "user" && value.role !== "staff" && value.role !== "admin")
+    invalid2("role");
+  return value.role;
+}
+function parseOrderId(value) {
+  if (!UUID_PATTERN.test(value))
+    throw new OrderApiError(400, "INVALID_ORDER_ID");
+  return value.toLowerCase();
+}
+function parseOrderReference(value) {
+  if (!/^LL-[A-F0-9]{32}$/.test(value))
+    throw new OrderApiError(400, "INVALID_ORDER_REFERENCE");
+  return value;
+}
+function parseAdminOrderQuery(query) {
+  const allowed = /* @__PURE__ */ new Set(["search", "payment", "fulfillment", "page"]);
+  if (Object.keys(query).some((key) => !allowed.has(key))) invalid2("query");
+  if (query.search !== void 0 && typeof query.search !== "string") {
+    invalid2("search");
+  }
+  const search = typeof query.search === "string" ? query.search.trim() : "";
+  if (search.length > 200) invalid2("search");
+  const payment = query.payment === void 0 || query.payment === "" ? void 0 : query.payment;
+  if (payment !== void 0 && (typeof payment !== "string" || !paymentStates.includes(payment))) {
+    invalid2("payment_filter");
+  }
+  const fulfillment = query.fulfillment === void 0 || query.fulfillment === "" ? void 0 : query.fulfillment;
+  if (fulfillment !== void 0 && (typeof fulfillment !== "string" || !fulfillmentStates.includes(fulfillment))) {
+    invalid2("fulfillment_filter");
+  }
+  const rawPage = query.page === void 0 ? "1" : query.page;
+  if (typeof rawPage !== "string" || !/^[1-9]\d{0,5}$/.test(rawPage))
+    invalid2("page");
+  return {
+    search,
+    payment,
+    fulfillment,
+    page: Number(rawPage)
+  };
+}
+
+// server/orderRepository.ts
+function asIso(value) {
+  return (value instanceof Date ? value : new Date(value)).toISOString();
+}
+function safeLak(value) {
+  const number = typeof value === "bigint" ? Number(value) : Number(value);
+  if (!Number.isSafeInteger(number) || number < 0) {
+    throw new OrderApiError(503, "DATABASE_VALUE_OUT_OF_RANGE");
+  }
+  return number;
+}
+function safeNullableLak(value) {
+  return value === null ? null : safeLak(value);
+}
+function toPublicEvent(event) {
+  if (event.kind !== "created" && event.kind !== "payment" && event.kind !== "fulfillment")
+    return null;
+  return {
+    kind: event.kind,
+    fromState: event.fromState,
+    toState: event.toState,
+    createdAt: asIso(event.createdAt)
+  };
+}
+function toItemSnapshots(items) {
+  return items.map((item) => ({
+    productId: item.productId,
+    names: {
+      lo: item.names.lo,
+      th: item.names.th,
+      en: item.names.en,
+      vi: item.names.vi
+    },
+    quantity: item.quantity,
+    unitPriceLak: safeLak(item.unitPriceLak),
+    lineTotalLak: safeLak(item.lineTotalLak)
+  }));
+}
+function toPublicOrder(order, events, items = []) {
+  return {
+    reference: order.reference,
+    paymentState: order.paymentState,
+    fulfillmentState: order.fulfillmentState,
+    subtotalLak: safeLak(order.subtotalLak),
+    shippingLak: safeNullableLak(order.shippingLak),
+    itemCount: order.itemCount,
+    createdAt: asIso(order.createdAt),
+    updatedAt: asIso(order.updatedAt),
+    ...items.length ? { items: toItemSnapshots(items) } : {},
+    events: events.map(toPublicEvent).filter((event) => event !== null)
+  };
+}
+function toAdminEvent(event) {
+  return {
+    id: String(event.id),
+    kind: event.kind,
+    fromState: event.fromState,
+    toState: event.toState,
+    actorOpenId: event.actorOpenId,
+    actorRole: event.actorRole,
+    note: event.note,
+    createdAt: asIso(event.createdAt)
+  };
+}
+function toAdminOrder(order, items, events) {
+  const report = order.paymentReport;
+  const snapshots = toItemSnapshots(items);
+  return {
+    ...toPublicOrder(order, events),
+    id: order.id,
+    language: order.language,
+    customerName: order.customerName,
+    contact: order.contact,
+    deliveryAddress: order.deliveryAddress,
+    customerNote: order.customerNote,
+    paymentReport: report ? { ...report } : null,
+    items: snapshots,
+    events: events.map(toAdminEvent)
+  };
+}
+function canonicalHash(input) {
+  const canonical = {
+    idempotencyKey: input.idempotencyKey.toLowerCase(),
+    language: input.language,
+    customerName: input.customerName.trim(),
+    contact: input.contact.trim(),
+    deliveryAddress: input.deliveryAddress.trim(),
+    customerNote: (input.customerNote ?? "").trim(),
+    items: [...input.items].map((item) => ({
+      productId: item.productId.toLowerCase(),
+      quantity: item.quantity
+    })).sort((a, b) => a.productId.localeCompare(b.productId))
+  };
+  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+}
+function duplicateKey(error) {
+  let current = error;
+  for (let depth = 0; depth < 5 && current && typeof current === "object"; depth++) {
+    const detail = current;
+    if (detail.code === "ER_DUP_ENTRY") return true;
+    current = detail.cause;
+  }
+  return false;
+}
+async function requireActor(tx, openId, roles) {
+  const [actor] = await tx.select({ id: users.id, openId: users.openId, role: users.role }).from(users).where(eq3(users.openId, openId)).limit(1).for("update");
+  if (!actor || !roles.includes(actor.role)) {
+    throw new OrderApiError(
+      403,
+      roles.includes("admin") && roles.length === 1 ? "ADMIN_REQUIRED" : "STAFF_REQUIRED"
+    );
+  }
+  return actor;
+}
+async function selectOrderForUpdate(tx, id) {
+  const [order] = await tx.select().from(orders).where(eq3(orders.id, id)).limit(1).for("update");
+  if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
+  return order;
+}
+async function adminOrder(tx, order) {
+  const [items, events] = await Promise.all([
+    tx.select().from(orderItems).where(eq3(orderItems.orderId, order.id)).orderBy(asc(orderItems.productId)),
+    tx.select().from(orderEvents).where(eq3(orderEvents.orderId, order.id)).orderBy(asc(orderEvents.id))
+  ]);
+  return toAdminOrder(order, items, events);
+}
+async function publicOrder(tx, order) {
+  const [events, items] = await Promise.all([
+    tx.select().from(orderEvents).where(eq3(orderEvents.orderId, order.id)).orderBy(asc(orderEvents.id)),
+    tx.select().from(orderItems).where(eq3(orderItems.orderId, order.id)).orderBy(asc(orderItems.productId))
+  ]);
+  return toPublicOrder(order, events, items);
+}
+function ensurePaymentReportableState(order) {
+  if (order.paymentState === "verified")
+    throw new OrderApiError(409, "PAYMENT_ALREADY_VERIFIED");
+  if (order.paymentState === "reported")
+    throw new OrderApiError(409, "PAYMENT_ALREADY_REPORTED");
+  if (order.paymentState !== "unpaid" && order.paymentState !== "rejected")
+    throw new OrderApiError(409, "INVALID_PAYMENT_TRANSITION");
+}
+function createOrderRepository(databaseProvider = getDb) {
+  async function database2() {
+    const db = await databaseProvider();
+    if (!db) throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    return db;
+  }
+  async function createOrder2(rawInput) {
+    const input = parseCreateOrder(rawInput);
+    const requestHash = canonicalHash(input);
+    const db = await database2();
+    try {
+      const result = await db.transaction(async (tx) => {
+        const [existing] = await tx.select().from(orders).where(eq3(orders.idempotencyKey, input.idempotencyKey)).limit(1);
+        if (existing) {
+          if (existing.requestHash !== requestHash)
+            throw new OrderApiError(409, "IDEMPOTENCY_KEY_REUSED");
+          return { order: await publicOrder(tx, existing), created: false };
+        }
+        const productIds = input.items.map((item) => item.productId);
+        const published = await tx.select().from(products).where(
+          and2(
+            eq3(products.published, true),
+            isNull2(products.deletedAt),
+            inArray(products.id, productIds)
+          )
+        ).for("update");
+        const byId = new Map(published.map((product) => [product.id, product]));
+        if (byId.size !== productIds.length)
+          throw new OrderApiError(400, "PRODUCT_UNAVAILABLE");
+        let subtotalLak = 0;
+        let itemCount = 0;
+        const snapshots = input.items.map((item) => {
+          const product = byId.get(item.productId);
+          if (!product) throw new OrderApiError(400, "PRODUCT_UNAVAILABLE");
+          const tierIndex = item.quantity >= 10 ? 3 : item.quantity >= 5 ? 2 : item.quantity >= 3 ? 1 : 0;
+          const unitPriceLak = product.prices[tierIndex];
+          const lineTotalLak = unitPriceLak * item.quantity;
+          subtotalLak += lineTotalLak;
+          itemCount += item.quantity;
+          if (!Number.isSafeInteger(lineTotalLak) || !Number.isSafeInteger(subtotalLak)) {
+            throw new OrderApiError(400, "ORDER_TOTAL_OUT_OF_RANGE");
+          }
+          return {
+            id: randomUUID3(),
+            productId: product.id,
+            names: JSON.parse(
+              JSON.stringify(product.names)
+            ),
+            quantity: item.quantity,
+            unitPriceLak,
+            lineTotalLak
+          };
+        });
+        const now = /* @__PURE__ */ new Date();
+        const id = randomUUID3();
+        const reference = `LL-${randomBytes(16).toString("hex").toUpperCase()}`;
+        const row = {
+          id,
+          reference,
+          idempotencyKey: input.idempotencyKey,
+          requestHash,
+          language: input.language,
+          customerName: input.customerName,
+          contact: input.contact,
+          deliveryAddress: input.deliveryAddress,
+          customerNote: input.customerNote ?? "",
+          itemCount,
+          subtotalLak,
+          shippingLak: null,
+          paymentState: "unpaid",
+          fulfillmentState: "pending",
+          paymentReport: null,
+          createdAt: now,
+          updatedAt: now
+        };
+        await tx.insert(orders).values(row);
+        await tx.insert(orderItems).values(snapshots.map((item) => ({ ...item, orderId: id })));
+        await tx.insert(orderEvents).values({
+          orderId: id,
+          kind: "created",
+          fromState: null,
+          toState: "unpaid",
+          actorOpenId: null,
+          actorRole: "customer",
+          note: null,
+          createdAt: now
+        });
+        const createdOrder = {
+          ...row,
+          createdAt: now,
+          updatedAt: now
+        };
+        return { order: await publicOrder(tx, createdOrder), created: true };
+      });
+      return result;
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      if (duplicateKey(error)) {
+        try {
+          const [existing] = await retryRead(
+            () => db.select().from(orders).where(eq3(orders.idempotencyKey, input.idempotencyKey)).limit(1)
+          );
+          if (existing) {
+            if (existing.requestHash !== requestHash)
+              throw new OrderApiError(409, "IDEMPOTENCY_KEY_REUSED");
+            return { order: await publicOrder(db, existing), created: false };
+          }
+        } catch (lookupError) {
+          if (lookupError instanceof OrderApiError) throw lookupError;
+        }
+      }
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function getPublicOrder2(reference) {
+    try {
+      const db = await database2();
+      const [order] = await retryRead(
+        () => db.select().from(orders).where(eq3(orders.reference, reference)).limit(1)
+      );
+      if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
+      return await publicOrder(db, order);
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function assertPaymentReportableByReference(reference) {
+    try {
+      const db = await database2();
+      const [order] = await retryRead(
+        () => db.select().from(orders).where(eq3(orders.reference, reference)).limit(1)
+      );
+      if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
+      ensurePaymentReportableState(order);
+      return order.id;
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function reportPayment2(reference, report, slip) {
+    const bankReference = report.reference?.trim() ?? "";
+    if (!bankReference && !slip)
+      throw new OrderApiError(400, "PAYMENT_REFERENCE_OR_SLIP_REQUIRED");
+    const db = await database2();
+    try {
+      return await db.transaction(async (tx) => {
+        const [order] = await tx.select().from(orders).where(eq3(orders.reference, reference)).limit(1).for("update");
+        if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
+        ensurePaymentReportableState(order);
+        const now = /* @__PURE__ */ new Date();
+        const paymentReport = {
+          ...report,
+          reference: bankReference,
+          note: report.note ?? "",
+          reportedAt: now.toISOString(),
+          ...slip ? { slip } : {}
+        };
+        await tx.update(orders).set({ paymentState: "reported", paymentReport, updatedAt: now }).where(eq3(orders.id, order.id));
+        await tx.insert(orderEvents).values({
+          orderId: order.id,
+          kind: "payment",
+          fromState: order.paymentState,
+          toState: "reported",
+          actorOpenId: null,
+          actorRole: "customer",
+          // Report history is deliberately private and remains available after re-reporting.
+          note: JSON.stringify({
+            report: {
+              amountLak: paymentReport.amountLak,
+              transferredAt: paymentReport.transferredAt,
+              reference: paymentReport.reference,
+              note: paymentReport.note,
+              reportedAt: paymentReport.reportedAt
+            }
+          }),
+          createdAt: now
+        });
+        return {
+          ...order,
+          paymentState: "reported",
+          paymentReport,
+          updatedAt: now
+        };
+      }).then(async (updated) => ({
+        order: await publicOrder(db, updated),
+        created: false
+      }));
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function getPaymentSlipMetadata2(id) {
+    try {
+      const db = await database2();
+      const [order] = await retryRead(
+        () => db.select().from(orders).where(eq3(orders.id, id)).limit(1)
+      );
+      if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
+      const report = order.paymentReport;
+      if (!report?.slip) throw new OrderApiError(404, "PAYMENT_SLIP_NOT_FOUND");
+      return {
+        orderId: order.id,
+        slip: {
+          key: report.slip.key,
+          mimeType: report.slip.mimeType,
+          sizeBytes: report.slip.sizeBytes
+        }
+      };
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function listAdminOrders2(input) {
+    try {
+      const db = await database2();
+      const pageSize = 25;
+      const conditions = [];
+      if (input.payment)
+        conditions.push(eq3(orders.paymentState, input.payment));
+      if (input.fulfillment)
+        conditions.push(eq3(orders.fulfillmentState, input.fulfillment));
+      if (input.search) {
+        const term = `%${input.search.replace(/[\\%_]/g, "\\$&")}%`;
+        conditions.push(
+          or(
+            like(orders.reference, term),
+            like(orders.customerName, term),
+            like(orders.contact, term)
+          )
+        );
+      }
+      const where = conditions.length ? and2(...conditions) : void 0;
+      const [rows, countRow, salesRow] = await Promise.all([
+        retryRead(
+          () => db.select().from(orders).where(where).orderBy(desc2(orders.createdAt), desc2(orders.id)).limit(pageSize + 1).offset((input.page - 1) * pageSize)
+        ),
+        retryRead(() => db.select({ total: count() }).from(orders)),
+        retryRead(
+          () => db.select({
+            verifiedOrders: sql2`COALESCE(SUM(CASE WHEN ${orders.paymentState} = 'verified' THEN 1 ELSE 0 END), 0)`,
+            verifiedProductSalesLak: sql2`COALESCE(SUM(CASE WHEN ${orders.paymentState} = 'verified' THEN ${orders.subtotalLak} ELSE 0 END), 0)`,
+            quotedShippingLak: sql2`COALESCE(SUM(COALESCE(${orders.shippingLak}, 0)), 0)`
+          }).from(orders)
+        )
+      ]);
+      const hasMore = rows.length > pageSize;
+      const pageRows = rows.slice(0, pageSize);
+      const adminOrders = await Promise.all(
+        pageRows.map((order) => adminOrder(db, order))
+      );
+      const aggregate = salesRow[0] ?? {
+        verifiedOrders: 0,
+        verifiedProductSalesLak: 0,
+        quotedShippingLak: 0
+      };
+      const sales = {
+        totalOrders: Number(countRow[0]?.total ?? 0),
+        verifiedOrders: safeLak(aggregate.verifiedOrders),
+        verifiedProductSalesLak: safeLak(aggregate.verifiedProductSalesLak),
+        quotedShippingLak: safeLak(aggregate.quotedShippingLak)
+      };
+      return { orders: adminOrders, sales, page: input.page, hasMore };
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function getAdminOrder2(id) {
+    try {
+      const db = await database2();
+      const [order] = await retryRead(
+        () => db.select().from(orders).where(eq3(orders.id, id)).limit(1)
+      );
+      if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
+      return await adminOrder(db, order);
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function decidePayment2(id, decision, note, actorOpenId) {
+    const db = await database2();
+    try {
+      await db.transaction(async (tx) => {
+        const actor = await requireActor(tx, actorOpenId, ["staff", "admin"]);
+        const order = await selectOrderForUpdate(tx, id);
+        if (order.paymentState !== "reported")
+          throw new OrderApiError(
+            409,
+            order.paymentState === "verified" ? "PAYMENT_ALREADY_VERIFIED" : "PAYMENT_NOT_REPORTED"
+          );
+        if (decision === "verified") {
+          const report = order.paymentReport;
+          if (!report || report.amountLak !== safeLak(order.subtotalLak))
+            throw new OrderApiError(409, "PAYMENT_AMOUNT_MISMATCH");
+        }
+        const now = /* @__PURE__ */ new Date();
+        await tx.update(orders).set({ paymentState: decision, updatedAt: now }).where(eq3(orders.id, id));
+        await tx.insert(orderEvents).values({
+          orderId: id,
+          kind: "payment",
+          fromState: "reported",
+          toState: decision,
+          actorOpenId: actor.openId,
+          actorRole: actor.role,
+          note,
+          createdAt: now
+        });
+      });
+      return await getAdminOrder2(id);
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function advanceFulfillment2(id, state, note, actorOpenId) {
+    const db = await database2();
+    try {
+      await db.transaction(async (tx) => {
+        const actor = await requireActor(tx, actorOpenId, ["staff", "admin"]);
+        const order = await selectOrderForUpdate(tx, id);
+        if (order.paymentState !== "verified")
+          throw new OrderApiError(409, "PAYMENT_NOT_VERIFIED");
+        const expected = nextFulfillmentState(order.fulfillmentState);
+        if (!expected || state !== expected)
+          throw new OrderApiError(409, "INVALID_FULFILLMENT_TRANSITION");
+        const now = /* @__PURE__ */ new Date();
+        await tx.update(orders).set({ fulfillmentState: state, updatedAt: now }).where(eq3(orders.id, id));
+        await tx.insert(orderEvents).values({
+          orderId: id,
+          kind: "fulfillment",
+          fromState: order.fulfillmentState,
+          toState: state,
+          actorOpenId: actor.openId,
+          actorRole: actor.role,
+          note: note ?? null,
+          createdAt: now
+        });
+      });
+      return await getAdminOrder2(id);
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function updateShipping2(id, shippingLak, note, actorOpenId) {
+    const db = await database2();
+    try {
+      await db.transaction(async (tx) => {
+        const actor = await requireActor(tx, actorOpenId, ["staff", "admin"]);
+        const order = await selectOrderForUpdate(tx, id);
+        const now = /* @__PURE__ */ new Date();
+        await tx.update(orders).set({ shippingLak, updatedAt: now }).where(eq3(orders.id, id));
+        await tx.insert(orderEvents).values({
+          orderId: id,
+          kind: "shipping",
+          fromState: order.shippingLak === null ? null : String(order.shippingLak),
+          toState: shippingLak === null ? "cleared" : String(shippingLak),
+          actorOpenId: actor.openId,
+          actorRole: actor.role,
+          note: note ?? null,
+          createdAt: now
+        });
+      });
+      return await getAdminOrder2(id);
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function listStaff2(search) {
+    try {
+      const db = await database2();
+      const where = search ? or(
+        like(users.name, `%${search.replace(/[\\%_]/g, "\\$&")}%`),
+        like(users.email, `%${search.replace(/[\\%_]/g, "\\$&")}%`)
+      ) : void 0;
+      const rows = await retryRead(
+        () => db.select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          role: users.role,
+          lastSignedIn: users.lastSignedIn
+        }).from(users).where(where).orderBy(asc(users.id)).limit(1e3)
+      );
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        role: row.role,
+        lastSignedIn: asIso(row.lastSignedIn)
+      }));
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  async function changeStaffRole2(id, role, actorOpenId) {
+    const db = await database2();
+    try {
+      await db.transaction(async (tx) => {
+        const lockedUsers = await tx.select({ id: users.id, openId: users.openId, role: users.role }).from(users).orderBy(asc(users.id)).for("update");
+        const actor = lockedUsers.find((user) => user.openId === actorOpenId);
+        if (!actor || actor.role !== "admin")
+          throw new OrderApiError(403, "ADMIN_REQUIRED");
+        const target = lockedUsers.find((user) => user.id === id);
+        if (!target) throw new OrderApiError(404, "ACCOUNT_NOT_FOUND");
+        if (target.role === "admin" && role !== "admin" && lockedUsers.filter((user) => user.role === "admin").length <= 1) {
+          throw new OrderApiError(409, "LAST_ADMIN_REQUIRED");
+        }
+        if (target.role !== role)
+          await tx.update(users).set({ role }).where(eq3(users.id, id));
+      });
+      const dbAgain = await database2();
+      const [row] = await dbAgain.select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        lastSignedIn: users.lastSignedIn
+      }).from(users).where(eq3(users.id, id)).limit(1);
+      if (!row) throw new OrderApiError(404, "ACCOUNT_NOT_FOUND");
+      return {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        role: row.role,
+        lastSignedIn: asIso(row.lastSignedIn)
+      };
+    } catch (error) {
+      if (error instanceof OrderApiError) throw error;
+      throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
+    }
+  }
+  return {
+    createOrder: createOrder2,
+    getPublicOrder: getPublicOrder2,
+    assertPaymentReportable: assertPaymentReportableByReference,
+    reportPayment: reportPayment2,
+    getPaymentSlipMetadata: getPaymentSlipMetadata2,
+    listAdminOrders: listAdminOrders2,
+    getAdminOrder: getAdminOrder2,
+    decidePayment: decidePayment2,
+    advanceFulfillment: advanceFulfillment2,
+    updateShipping: updateShipping2,
+    listStaff: listStaff2,
+    changeStaffRole: changeStaffRole2
+  };
+}
+var repository = createOrderRepository();
+var createOrder = repository.createOrder;
+var getPublicOrder = repository.getPublicOrder;
+var assertPaymentReportable = repository.assertPaymentReportable;
+var reportPayment = repository.reportPayment;
+var getPaymentSlipMetadata = repository.getPaymentSlipMetadata;
+var listAdminOrders = repository.listAdminOrders;
+var getAdminOrder = repository.getAdminOrder;
+var decidePayment = repository.decidePayment;
+var advanceFulfillment = repository.advanceFulfillment;
+var updateShipping = repository.updateShipping;
+var listStaff = repository.listStaff;
+var changeStaffRole = repository.changeStaffRole;
+
+// server/paymentSlips.ts
+import {
+  createCipheriv,
+  createDecipheriv,
+  hkdfSync,
+  randomBytes as randomBytes2,
+  randomUUID as randomUUID4
+} from "node:crypto";
+import sharp2 from "sharp";
+var MAX_PAYMENT_SLIP_BYTES = 5 * 1024 * 1024;
+var MAX_PAYMENT_SLIP_BASE64_LENGTH2 = Math.ceil(MAX_PAYMENT_SLIP_BYTES / 3) * 4;
+var MAX_IMAGE_PIXELS = 25e6;
+var MAGIC = Buffer.from("LLSLIP01", "ascii");
+var IV_BYTES = 12;
+var TAG_BYTES = 16;
+var ENVELOPE_BYTES = MAGIC.length + IV_BYTES + TAG_BYTES;
+var MAX_ENCRYPTED_BYTES = MAX_PAYMENT_SLIP_BYTES + ENVELOPE_BYTES;
+var ENCRYPTION_CONTEXT = "loomlink-payment-slip-encryption-v1";
+var ORDER_AAD_CONTEXT = "loomlink-payment-slip-order-v1:";
+var formats = {
+  "image/jpeg": { sharpFormat: "jpeg", extension: "jpg" },
+  "image/png": { sharpFormat: "png", extension: "png" },
+  "image/webp": { sharpFormat: "webp", extension: "webp" }
+};
+var privateKeyPattern = /^private\/payment-slips\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}_[0-9a-f]{8}\.bin$/i;
+function isSlipMimeType(value) {
+  return typeof value === "string" && Object.hasOwn(formats, value);
+}
+function deriveEncryptionKey() {
+  const secret = ENV.cookieSecret;
+  const projectId = ENV.appId;
+  if (!secret || !projectId) {
+    throw new OrderApiError(503, "SLIP_ENCRYPTION_UNAVAILABLE");
+  }
+  return Buffer.from(
+    hkdfSync(
+      "sha256",
+      Buffer.from(secret, "utf8"),
+      Buffer.from(projectId, "utf8"),
+      Buffer.from(ENCRYPTION_CONTEXT, "utf8"),
+      32
+    )
+  );
+}
+function orderAad(orderId) {
+  return Buffer.from(`${ORDER_AAD_CONTEXT}${orderId}`, "utf8");
+}
+function encryptForOrder(orderId, plaintext) {
+  const iv = randomBytes2(IV_BYTES);
+  const cipher = createCipheriv("aes-256-gcm", deriveEncryptionKey(), iv);
+  cipher.setAAD(orderAad(orderId));
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([MAGIC, iv, tag, ciphertext]);
+}
+function decryptForOrder(orderId, envelope) {
+  if (envelope.length < ENVELOPE_BYTES + 1 || !envelope.subarray(0, MAGIC.length).equals(MAGIC)) {
+    throw new Error("Invalid payment-slip envelope");
+  }
+  const ivStart = MAGIC.length;
+  const tagStart = ivStart + IV_BYTES;
+  const ciphertextStart = tagStart + TAG_BYTES;
+  const iv = envelope.subarray(ivStart, tagStart);
+  const tag = envelope.subarray(tagStart, ciphertextStart);
+  const ciphertext = envelope.subarray(ciphertextStart);
+  const decipher = createDecipheriv("aes-256-gcm", deriveEncryptionKey(), iv);
+  decipher.setAAD(orderAad(orderId));
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+}
+function decodeBase64(base64) {
+  if (!base64 || base64.length > MAX_PAYMENT_SLIP_BASE64_LENGTH2) {
+    throw new OrderApiError(
+      base64.length > MAX_PAYMENT_SLIP_BASE64_LENGTH2 ? 413 : 400,
+      base64.length > MAX_PAYMENT_SLIP_BASE64_LENGTH2 ? "SLIP_TOO_LARGE" : "INVALID_SLIP_DATA"
+    );
+  }
+  if (base64.length % 4 !== 0) {
+    throw new OrderApiError(400, "INVALID_SLIP_DATA");
+  }
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  const contentEnd = base64.length - padding;
+  for (let index = 0; index < contentEnd; index++) {
+    const code = base64.charCodeAt(index);
+    const valid = code >= 65 && code <= 90 || code >= 97 && code <= 122 || code >= 48 && code <= 57 || code === 43 || code === 47;
+    if (!valid) throw new OrderApiError(400, "INVALID_SLIP_DATA");
+  }
+  if (padding > 0 && base64.charCodeAt(base64.length - 1) !== 61 || padding > 1 && base64.charCodeAt(base64.length - 2) !== 61) {
+    throw new OrderApiError(400, "INVALID_SLIP_DATA");
+  }
+  const decodedLength = base64.length / 4 * 3 - padding;
+  if (decodedLength > MAX_PAYMENT_SLIP_BYTES) {
+    throw new OrderApiError(413, "SLIP_TOO_LARGE");
+  }
+  const data = Buffer.from(base64, "base64");
+  if (!data.length || data.toString("base64") !== base64) {
+    throw new OrderApiError(400, "INVALID_SLIP_DATA");
+  }
+  if (data.length > MAX_PAYMENT_SLIP_BYTES) {
+    throw new OrderApiError(413, "SLIP_TOO_LARGE");
+  }
+  return data;
+}
+function encodedOptions(mimeType) {
+  switch (mimeType) {
+    case "image/jpeg":
+      return {
+        format: "jpeg",
+        options: { quality: 95, chromaSubsampling: "4:4:4" }
+      };
+    case "image/png":
+      return {
+        format: "png",
+        options: { compressionLevel: 9, adaptiveFiltering: true }
+      };
+    case "image/webp":
+      return { format: "webp", options: { quality: 95 } };
+  }
+}
+async function readBounded(response) {
+  const contentLength = response.headers.get("content-length");
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (!Number.isSafeInteger(declared) || declared < 0 || declared > MAX_ENCRYPTED_BYTES) {
+      throw new Error("Payment-slip object size rejected");
+    }
+  }
+  if (!response.body) throw new Error("Payment-slip object body unavailable");
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ENCRYPTED_BYTES) {
+        await reader.cancel();
+        throw new Error("Payment-slip object size rejected");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
+async function uploadPaymentSlip(input, orderId) {
+  if (!input || typeof input !== "object" || !isSlipMimeType(input.mimeType)) {
+    throw new OrderApiError(415, "UNSUPPORTED_SLIP_TYPE");
+  }
+  if (typeof input.base64 !== "string") {
+    throw new OrderApiError(400, "INVALID_SLIP_DATA");
+  }
+  const data = decodeBase64(input.base64);
+  const expected = formats[input.mimeType];
+  let decodedFormat;
+  try {
+    const decoder = sharp2(data, {
+      failOn: "error",
+      limitInputPixels: MAX_IMAGE_PIXELS,
+      sequentialRead: true
+    });
+    const metadata = await decoder.metadata();
+    decodedFormat = metadata.format;
+    if (!metadata.width || !metadata.height || metadata.width * metadata.height > MAX_IMAGE_PIXELS) {
+      throw new Error("Image dimensions rejected");
+    }
+    await decoder.stats();
+  } catch {
+    throw new OrderApiError(415, "INVALID_SLIP_DATA");
+  }
+  if (decodedFormat !== expected.sharpFormat) {
+    throw new OrderApiError(415, "SLIP_MIME_MISMATCH");
+  }
+  let sanitized;
+  try {
+    const output = encodedOptions(input.mimeType);
+    sanitized = await sharp2(data, {
+      failOn: "error",
+      limitInputPixels: MAX_IMAGE_PIXELS,
+      sequentialRead: true
+    }).rotate().toFormat(output.format, output.options).toBuffer();
+  } catch {
+    throw new OrderApiError(415, "INVALID_SLIP_DATA");
+  }
+  if (!sanitized.length) throw new OrderApiError(415, "INVALID_SLIP_DATA");
+  if (sanitized.length > MAX_PAYMENT_SLIP_BYTES) {
+    throw new OrderApiError(413, "SLIP_TOO_LARGE");
+  }
+  let encrypted;
+  try {
+    encrypted = encryptForOrder(orderId, sanitized);
+  } catch (error) {
+    if (error instanceof OrderApiError) throw error;
+    throw new OrderApiError(503, "SLIP_ENCRYPTION_UNAVAILABLE");
+  }
+  const requestedKey = `private/payment-slips/${randomUUID4()}.bin`;
+  let stored;
+  try {
+    stored = await storagePut(
+      requestedKey,
+      encrypted,
+      "application/octet-stream"
+    );
+  } catch {
+    throw new OrderApiError(503, "STORAGE_UNAVAILABLE");
+  }
+  if (!privateKeyPattern.test(stored.key)) {
+    throw new OrderApiError(503, "STORAGE_UNAVAILABLE");
+  }
+  return {
+    key: stored.key,
+    mimeType: input.mimeType,
+    sizeBytes: sanitized.length
+  };
+}
+async function getPaymentSlipImage(slip, orderId) {
+  if (!privateKeyPattern.test(slip.key) || !isSlipMimeType(slip.mimeType) || !Number.isSafeInteger(slip.sizeBytes) || slip.sizeBytes < 1 || slip.sizeBytes > MAX_PAYMENT_SLIP_BYTES) {
+    throw new OrderApiError(404, "PAYMENT_SLIP_NOT_FOUND");
+  }
+  let objectBytes;
+  try {
+    const signedUrl = await storageGetSignedUrl(slip.key, 300);
+    const response = await fetch(signedUrl, {
+      signal: AbortSignal.timeout(15e3),
+      redirect: "error"
+    });
+    if (!response.ok) throw new Error("Payment-slip object fetch failed");
+    objectBytes = await readBounded(response);
+  } catch {
+    throw new OrderApiError(503, "PAYMENT_SLIP_UNAVAILABLE");
+  }
+  let data;
+  try {
+    data = decryptForOrder(orderId, objectBytes);
+  } catch {
+    throw new OrderApiError(503, "PAYMENT_SLIP_UNAVAILABLE");
+  }
+  if (data.length !== slip.sizeBytes) {
+    throw new OrderApiError(503, "PAYMENT_SLIP_UNAVAILABLE");
+  }
+  return { mimeType: slip.mimeType, data };
+}
+
+// server/orderRoutes.ts
+var JSON_BODY_LIMIT2 = "256kb";
+var PAYMENT_REPORT_JSON_BODY_LIMIT = "8mb";
+var RATE_WINDOW_MS = 6e4;
+var RATE_LIMITS = { create: 10, report: 12, lookup: 90 };
+var MAX_RATE_KEYS = 5e3;
+var rateWindows = /* @__PURE__ */ new Map();
+var rateRequests = 0;
+function sendError2(res, status, code) {
+  res.set("Cache-Control", "no-store").status(status).json({ error: code });
+}
+function sendThrownError2(res, error) {
+  if (error instanceof OrderApiError) {
+    sendError2(res, error.status, error.code);
+    return;
+  }
+  sendError2(res, 500, "INTERNAL_ERROR");
+}
+function asyncRoute2(handler) {
+  return (req, res, _next) => {
+    void handler(req, res).catch((error) => sendThrownError2(res, error));
+  };
+}
+function requireRoles(roles) {
+  return (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    void sdk.authenticateRequest(req).then((user) => {
+      if (!roles.includes(user.role)) {
+        sendError2(
+          res,
+          roles.length === 1 && roles[0] === "admin" ? 403 : 403,
+          roles.length === 1 && roles[0] === "admin" ? "ADMIN_REQUIRED" : "STAFF_REQUIRED"
+        );
+        return;
+      }
+      req.loomLinkUser = user;
+      next();
+    }).catch((error) => {
+      if (error instanceof HttpError && error.statusCode === 403) {
+        if (error.message === "Invalid session cookie" || error.message === "User not found") {
+          sendError2(res, 401, "AUTHENTICATION_REQUIRED");
+        } else if (error.message === "Failed to sync user info") {
+          sendError2(res, 503, "AUTHENTICATION_UNAVAILABLE");
+        } else {
+          sendError2(
+            res,
+            403,
+            roles.length === 1 && roles[0] === "admin" ? "ADMIN_REQUIRED" : "STAFF_REQUIRED"
+          );
+        }
+        return;
+      }
+      sendError2(
+        res,
+        isDatabaseConfigured() ? 503 : 401,
+        isDatabaseConfigured() ? "DATABASE_UNAVAILABLE" : "AUTHENTICATION_REQUIRED"
+      );
+    });
+  };
+}
+function currentUser(req) {
+  const user = req.loomLinkUser;
+  if (!user) throw new OrderApiError(401, "AUTHENTICATION_REQUIRED");
+  return user;
+}
+function requireMutationHeader(header) {
+  return (req, res, next) => {
+    if (req.get(header) !== "1") {
+      sendError2(res, 403, "CSRF_HEADER_REQUIRED");
+      return;
+    }
+    next();
+  };
+}
+function parseJsonBody2(limit = JSON_BODY_LIMIT2) {
+  return (req, res, next) => {
+    if (!req.is(["application/json", "application/*+json"])) {
+      sendError2(res, 415, "JSON_REQUIRED");
+      return;
+    }
+    express3.json({ limit })(req, res, (error) => {
+      if (!error) return next();
+      const parserError = error;
+      sendError2(
+        res,
+        parserError.type === "entity.too.large" ? 413 : 400,
+        parserError.type === "entity.too.large" ? "REQUEST_TOO_LARGE" : "INVALID_JSON"
+      );
+    });
+  };
+}
+function clientAddress(req) {
+  const raw = req.socket.remoteAddress ?? "unknown";
+  return raw.startsWith("::ffff:") ? raw.slice(7) : raw;
+}
+function publicBurstLimit(category) {
+  return (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    const now = Date.now();
+    const key = `${category}:${clientAddress(req)}`;
+    if ((++rateRequests & 127) === 0) {
+      for (const [entry, window2] of rateWindows) {
+        if (now - window2.startedAt >= RATE_WINDOW_MS) rateWindows.delete(entry);
+      }
+    }
+    let window = rateWindows.get(key);
+    if (!window || now - window.startedAt >= RATE_WINDOW_MS) {
+      if (!window && rateWindows.size >= MAX_RATE_KEYS) {
+        const oldest = rateWindows.keys().next().value;
+        if (oldest !== void 0) rateWindows.delete(oldest);
+      }
+      window = { startedAt: now, count: 0 };
+      rateWindows.set(key, window);
+    }
+    if (window.count >= RATE_LIMITS[category]) {
+      sendError2(res, 429, "RATE_LIMITED");
+      return;
+    }
+    window.count += 1;
+    next();
+  };
+}
+function registerOrderRoutes(app) {
+  app.post(
+    "/api/orders",
+    publicBurstLimit("create"),
+    requireMutationHeader("X-LoomLink-Order"),
+    parseJsonBody2(),
+    asyncRoute2(async (req, res) => {
+      const result = await createOrder(parseCreateOrder(req.body));
+      res.set("Cache-Control", "no-store").status(result.created ? 201 : 200).json({ order: result.order });
+    })
+  );
+  app.get(
+    "/api/orders/:reference",
+    publicBurstLimit("lookup"),
+    asyncRoute2(async (req, res) => {
+      const reference = parseOrderReference(req.params.reference);
+      const order = await getPublicOrder(reference);
+      res.set("Cache-Control", "no-store").json({ order });
+    })
+  );
+  app.post(
+    "/api/orders/:reference/payment-report",
+    publicBurstLimit("report"),
+    requireMutationHeader("X-LoomLink-Order"),
+    parseJsonBody2(PAYMENT_REPORT_JSON_BODY_LIMIT),
+    asyncRoute2(async (req, res) => {
+      const reference = parseOrderReference(req.params.reference);
+      const { slip: upload, ...report } = parseReportPayment(req.body);
+      const orderId = await assertPaymentReportable(reference);
+      const slip = upload ? await uploadPaymentSlip(upload, orderId) : void 0;
+      const result = await reportPayment(reference, report, slip);
+      res.set("Cache-Control", "no-store").json({ order: result.order });
+    })
+  );
+  app.get(
+    "/api/admin/orders",
+    requireRoles(["staff", "admin"]),
+    asyncRoute2(async (req, res) => {
+      const filters = parseAdminOrderQuery(
+        req.query
+      );
+      const result = await listAdminOrders(filters);
+      res.set("Cache-Control", "no-store").json(result);
+    })
+  );
+  app.get(
+    "/api/admin/orders/:id",
+    requireRoles(["staff", "admin"]),
+    asyncRoute2(async (req, res) => {
+      const order = await getAdminOrder(parseOrderId(req.params.id));
+      res.set("Cache-Control", "no-store").json({ order });
+    })
+  );
+  app.get(
+    "/api/admin/orders/:id/payment-slip",
+    requireRoles(["staff", "admin"]),
+    asyncRoute2(async (req, res) => {
+      const { orderId, slip } = await getPaymentSlipMetadata(
+        parseOrderId(req.params.id)
+      );
+      const image = await getPaymentSlipImage(slip, orderId);
+      const extension = image.mimeType === "image/jpeg" ? "jpg" : image.mimeType === "image/png" ? "png" : "webp";
+      res.set({
+        "Cache-Control": "private, no-store",
+        Pragma: "no-cache",
+        Expires: "0",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Type": image.mimeType,
+        "Content-Disposition": `inline; filename="payment-slip.${extension}"`
+      }).send(image.data);
+    })
+  );
+  app.post(
+    "/api/admin/orders/:id/payment",
+    requireRoles(["staff", "admin"]),
+    requireMutationHeader("X-LoomLink-Admin"),
+    parseJsonBody2(),
+    asyncRoute2(async (req, res) => {
+      const decision = parsePaymentDecision(req.body);
+      const order = await decidePayment(
+        parseOrderId(req.params.id),
+        decision.decision,
+        decision.note,
+        currentUser(req).openId
+      );
+      res.set("Cache-Control", "no-store").json({ order });
+    })
+  );
+  app.post(
+    "/api/admin/orders/:id/fulfillment",
+    requireRoles(["staff", "admin"]),
+    requireMutationHeader("X-LoomLink-Admin"),
+    parseJsonBody2(),
+    asyncRoute2(async (req, res) => {
+      const input = parseFulfillment(req.body);
+      const order = await advanceFulfillment(
+        parseOrderId(req.params.id),
+        input.state,
+        input.note,
+        currentUser(req).openId
+      );
+      res.set("Cache-Control", "no-store").json({ order });
+    })
+  );
+  app.patch(
+    "/api/admin/orders/:id/shipping",
+    requireRoles(["staff", "admin"]),
+    requireMutationHeader("X-LoomLink-Admin"),
+    parseJsonBody2(),
+    asyncRoute2(async (req, res) => {
+      const input = parseShipping(req.body);
+      const order = await updateShipping(
+        parseOrderId(req.params.id),
+        input.shippingLak,
+        input.note,
+        currentUser(req).openId
+      );
+      res.set("Cache-Control", "no-store").json({ order });
+    })
+  );
+  app.get(
+    "/api/admin/staff",
+    requireRoles(["admin"]),
+    asyncRoute2(async (req, res) => {
+      if (Object.keys(req.query).some((key) => key !== "search")) {
+        throw new OrderApiError(400, "INVALID_QUERY");
+      }
+      if (req.query.search !== void 0 && typeof req.query.search !== "string") {
+        throw new OrderApiError(400, "INVALID_SEARCH");
+      }
+      const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+      if (search.length > 200) throw new OrderApiError(400, "INVALID_SEARCH");
+      const accounts = await listStaff(search);
+      res.set("Cache-Control", "no-store").json({ accounts });
+    })
+  );
+  app.patch(
+    "/api/admin/staff/:id",
+    requireRoles(["admin"]),
+    requireMutationHeader("X-LoomLink-Admin"),
+    parseJsonBody2(),
+    asyncRoute2(async (req, res) => {
+      const id = Number(req.params.id);
+      if (!Number.isSafeInteger(id) || id <= 0)
+        throw new OrderApiError(400, "INVALID_ACCOUNT_ID");
+      const role = parseStaffRole(req.body);
+      const account = await changeStaffRole(id, role, currentUser(req).openId);
+      res.set("Cache-Control", "no-store").json({ account });
+    })
+  );
+}
+
+// server/_core/index.ts
+async function startServer() {
+  const app = express4();
+  const server = createServer(app);
+  app.get("/api/health", async (_req, res) => {
+    try {
+      if (isDatabaseConfigured() && !await pingDatabase()) {
+        res.status(503).json({ status: "not_ready", database: "unavailable" });
+        return;
+      }
+      res.json({
+        status: "ok",
+        database: isDatabaseConfigured() ? "ready" : "not_configured"
+      });
+    } catch {
+      res.status(503).json({ status: "not_ready", database: "unavailable" });
+    }
+  });
+  if (process.env.MARKETMATE_EXTERNAL_STORAGE_PROXY === "1") {
+    registerStorageProxy(app);
+  }
+  registerProductRoutes(app);
+  registerShopRoutes(app);
+  registerOrderRoutes(app);
+  app.use(express4.json({ limit: "50mb" }));
+  app.use(express4.urlencoded({ limit: "50mb", extended: true }));
+  app.get("/api/platform/config.js", (_req, res) => {
+    res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
+  });
+  registerOAuthRoutes(app);
+  app.use(
+    "/api/trpc",
+    createExpressMiddleware({
+      router: appRouter,
+      createContext
+    })
+  );
+  if (false) {
+    const { setupVite } = await null;
+    await setupVite(app, server);
+  } else {
+    serveStatic(app);
+  }
+  const port = Number(process.env.PORT || "3000");
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error("Invalid PORT");
+  server.on("error", (error) => {
+    console.error("Server failed:", error.message);
+    process.exit(1);
+  });
+  server.listen(
+    port,
+    "0.0.0.0",
+    () => console.log(`Server listening on port ${port}`)
+  );
+}
+startServer().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

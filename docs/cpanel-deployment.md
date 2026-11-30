@@ -4,7 +4,7 @@
 
 ## ทำไม HTML demo ใช้หลังบ้านและไอคอนใหม่ไม่ได้
 
-root `index.html` เป็นตัวอย่าง HTML ไม่ใช่ React/Express แอปตัวเต็ม ไฟล์ PWA อยู่ใน `client/public` และต้องผ่าน frontend build เพื่อให้เป็น URL เช่น `/manifest.webmanifest` และ `/brand/marketmate-app-icon-180.png` Backend ต้องรัน Express เพื่อใช้ `/admin`, Login, MySQL, สินค้า ออร์เดอร์และสลิป ไม่ใช่แค่คัดลอก source ทั้ง repository ลง public_html
+root `index.html` เป็นตัวอย่าง HTML ไม่ใช่ React/Express แอปตัวเต็ม ไฟล์ PWA อยู่ใน `client/public` และต้องผ่าน frontend build เพื่อให้เป็น URL เช่น `/manifest.json` และ `/brand/marketmate-app-icon-180.png` โดย HTML ใช้ `manifest.json` ชื่อ `Marketmate` และ `display: standalone`; คง `/manifest.webmanifest` เป็น alias เนื้อหาเดียวกันสำหรับความเข้ากันได้ Backend ต้องรัน Express เพื่อใช้ `/admin`, Login, MySQL, สินค้า ออร์เดอร์และสลิป ไม่ใช่แค่คัดลอก source ทั้ง repository ลง public_html
 
 `.cpanel.yml` ในชุดเตรียมนี้เปลี่ยนเป็น **no-op** แสดงข้อความเท่านั้น ไม่ build ไม่คัดลอกไฟล์ ไม่ restart และไม่ Deploy หลัง push ให้ดึงด้วย Git Version Control → Manage → Pull or Deploy → Update from Remote การกด Deploy HEAD Commit ของ commit นี้จะแสดงข้อความเท่านั้น ไม่เปลี่ยนเว็บจริงและไม่ทำให้ไอคอนใหม่ขึ้นเอง การใช้ wildcard เพื่อคัดลอกทุกไฟล์ไม่ใช่วิธีที่ปลอดภัยและเอกสาร cPanel เตือนไว้โดยตรง [1]
 
@@ -32,6 +32,8 @@ production/                         # เลือกโฟลเดอร์น
     package.json          # type: module
     index.js              # Express/tRPC backend
     public/               # React + PWA manifest/icons/service worker
+      manifest.json       # Marketmate, standalone, icons 192/512/maskable
+      manifest.webmanifest # compatibility alias, เนื้อหาเดียวกัน
   CPANEL-SETUP.md
   PREPARATION-ONLY.txt
 ```
@@ -66,7 +68,7 @@ WhatsApp ยังรอเบอร์ธุรกิจจริง `VITE_WHAT
 
 ก่อนเปลี่ยน domain mapping ให้ตรวจข้อมูลเดิมและแผนฐานข้อมูลเรียบร้อย แพ็กเกจนี้ **ไม่มีคำสั่ง migration/seed/admin grant** และ startup ไม่รันคำสั่งเหล่านี้อัตโนมัติ การสร้างหรือย้าย schema/data ต้องเป็นงานแยกที่ระบุฐานข้อมูลปลายทางและได้รับอนุญาต ห้ามทดสอบสร้างออร์เดอร์/สลิปในฐานข้อมูลร่วมโดยไม่ได้รับอนุญาต
 
-หลังได้รับอนุญาตให้เปิดจริงแล้วค่อย register/activate แอปและเปลี่ยนการเสิร์ฟโดเมน ตรวจว่า `/`, `/admin`, `/manifest.webmanifest`, `/service-worker.js` และไอคอนตอบชนิดไฟล์ถูกต้อง, `/api/health` เป็น JSON พร้อม `database: ready`, API ที่ไม่มีสิทธิ์ยังปฏิเสธ, private storage ไม่เปิดสาธารณะ และ Login/รูปสินค้า/สลิปทำงานด้วยบัญชีจริงตามขอบเขตที่อนุญาต หาก health ตอบ 200 แต่ database เป็น `not_configured` ยังไม่ถือว่า Backend พร้อมสำหรับงานจริง
+หลังได้รับอนุญาตให้เปิดจริงแล้วค่อย register/activate แอปและเปลี่ยนการเสิร์ฟโดเมน ตรวจว่า `/`, `/admin`, `/manifest.json`, `/manifest.webmanifest`, `/service-worker.js` และไอคอนตอบชนิดไฟล์ถูกต้อง, `/api/health` เป็น JSON พร้อม `database: ready`, API ที่ไม่มีสิทธิ์ยังปฏิเสธ, private storage ไม่เปิดสาธารณะ และ Login/รูปสินค้า/สลิปทำงานด้วยบัญชีจริงตามขอบเขตที่อนุญาต หาก health ตอบ 200 แต่ database เป็น `not_configured` ยังไม่ถือว่า Backend พร้อมสำหรับงานจริง
 
 ต้องตรวจว่าไฟล์จากการคัดลอก source tree รอบเก่าไม่ถูก Apache เสิร์ฟต่อ โดยเฉพาะ `.git`, `.env`, source/server/config และไฟล์ demo ที่บังแอป ห้ามลบไฟล์บนเว็บจริงแบบเหมารวม ให้ backup และย้ายเฉพาะรายการที่ตรวจแล้วตามแผนที่อนุมัติ หากแอปมีปัญหาให้คืน domain mapping/ไฟล์เดิมจาก backup ไม่ใช้การ rollback code แทนการกู้ฐานข้อมูลที่ถูกแก้ไขไปแล้ว
 

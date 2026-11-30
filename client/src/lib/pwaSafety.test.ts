@@ -8,7 +8,7 @@ const publicFile = (path: string) =>
     "utf8"
   );
 
-const manifest = JSON.parse(publicFile("manifest.webmanifest")) as {
+const manifest = JSON.parse(publicFile("manifest.json")) as {
   name: string;
   short_name: string;
   start_url: string;
@@ -35,8 +35,8 @@ const html = publicFile("../index.html");
 describe("MarketMate PWA safety contract", () => {
   it("declares installable standalone app metadata and required icons", () => {
     expect(manifest).toMatchObject({
-      name: "MarketMate",
-      short_name: "MarketMate",
+      name: "Marketmate",
+      short_name: "Marketmate",
       start_url: "/",
       scope: "/",
       display: "standalone",
@@ -57,10 +57,21 @@ describe("MarketMate PWA safety contract", () => {
     );
   });
 
+  it("keeps the legacy manifest alias identical and every icon present", () => {
+    expect(JSON.parse(publicFile("manifest.webmanifest"))).toEqual(manifest);
+    for (const icon of manifest.icons) {
+      const bytes = readFileSync(
+        fileURLToPath(new URL(`../../public${icon.src}`, import.meta.url))
+      );
+      expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    }
+    expect(worker).not.toContain('"/manifest.json"');
+  });
+
   it("registers the worker only in production and declares the app manifest", () => {
     expect(entry).toContain("import.meta.env.PROD");
     expect(entry).toContain('register("/service-worker.js", { scope: "/" })');
-    expect(html).toContain('rel="manifest" href="/manifest.webmanifest"');
+    expect(html).toContain('rel="manifest" href="/manifest.json"');
     expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"');
     expect(html).toContain('href="/brand/marketmate-app-icon-180.png"');
     expect(offline).toContain('src="/brand/marketmate-app-icon-192.png"');
