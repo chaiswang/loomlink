@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   ShoppingBag,
@@ -14,21 +14,36 @@ import {
   type Category,
   type Product,
   normalizeQuantity,
+  productText,
 } from "@shared/shop";
 
 type Props = {
   products: Product[];
+  demo?: boolean;
   search: string;
   clearSearch: () => void;
   add: (product: Product, quantity: number) => void;
 };
-export default function Catalog({ products, search, clearSearch, add }: Props) {
+export default function Catalog({
+  products,
+  demo = false,
+  search,
+  clearSearch,
+  add,
+}: Props) {
   const { t, language } = useLanguage();
   const [category, setCategory] = useState<"all" | Category | "bestsellers">(
     "all"
   );
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [detail, setDetail] = useState<Product | null>(null);
+  useEffect(() => {
+    setDetail(previous =>
+      previous
+        ? (products.find(product => product.id === previous.id) ?? null)
+        : null
+    );
+  }, [products]);
   const setQuantity = (id: string, q: number) =>
     setQuantities(prev => ({ ...prev, [id]: normalizeQuantity(q) }));
   const filtered = useMemo(
@@ -39,13 +54,13 @@ export default function Catalog({ products, search, clearSearch, add }: Props) {
             (category === "bestsellers"
               ? product.bestSeller
               : product.category === category)) &&
-          (t(product.title)
+          (productText(product, "name", language)
             .toLocaleLowerCase()
             .includes(search.toLocaleLowerCase()) ||
             t(product.category)
               .toLocaleLowerCase()
               .includes(search.toLocaleLowerCase()) ||
-            t(product.description)
+            productText(product, "description", language)
               .toLocaleLowerCase()
               .includes(search.toLocaleLowerCase()))
       ),
@@ -102,12 +117,12 @@ export default function Catalog({ products, search, clearSearch, add }: Props) {
               <article className="product-card" key={product.id}>
                 <button
                   className="product-image"
-                  aria-label={`${t("viewDetails")}: ${t(product.title)}`}
+                  aria-label={`${t("viewDetails")}: ${productText(product, "name", language)}`}
                   onClick={() => setDetail(product)}
                 >
                   <img
                     src={product.image}
-                    alt={t(product.title)}
+                    alt={productText(product, "name", language)}
                     loading="lazy"
                     width="480"
                     height="600"
@@ -132,7 +147,7 @@ export default function Catalog({ products, search, clearSearch, add }: Props) {
                     className="product-name"
                     onClick={() => setDetail(product)}
                   >
-                    {t(product.title)}
+                    {productText(product, "name", language)}
                   </button>
                   <p className="product-price">
                     {money(unitPrice(product, quantity), "LAK")}
@@ -179,10 +194,12 @@ export default function Catalog({ products, search, clearSearch, add }: Props) {
           </button>
         </div>
       )}
-      <p className="catalog-disclaimer">
-        <Check size={14} />
-        {t("demoCatalog")}
-      </p>
+      {demo && (
+        <p className="catalog-disclaimer">
+          <Check size={14} />
+          {t("demoCatalog")}
+        </p>
+      )}
       <Modal
         open={!!detail}
         onClose={() => setDetail(null)}
@@ -194,12 +211,14 @@ export default function Catalog({ products, search, clearSearch, add }: Props) {
             <img
               className="detail-image"
               src={detail.image}
-              alt={t(detail.title)}
+              alt={productText(detail, "name", language)}
             />
             <div>
               <p className="eyebrow">{t(detail.category)}</p>
-              <h3>{t(detail.title)}</h3>
-              <p className="detail-description">{t(detail.description)}</p>
+              <h3>{productText(detail, "name", language)}</h3>
+              <p className="detail-description">
+                {productText(detail, "description", language)}
+              </p>
               <span className="availability-badge">
                 <Check size={13} />
                 {t("readyToShip")}

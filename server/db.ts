@@ -1,21 +1,85 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
+import { createPool, type Pool } from "mysql2";
 import { InsertUser, users } from "../drizzle/schema";
-import { ENV } from './_core/env';
+import { ENV } from "./_core/env";
 
+let _pool: Pool | null = null;
 let _db: ReturnType<typeof drizzle> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
+export function isDatabaseConfigured() {
+  return Boolean(process.env.DATABASE_URL || process.env.DRIZZLE_DATABASE_URL);
+}
+
+// Lazily initialize so tooling can run without a configured database. MySQL
+// closes idle connections after roughly 340 seconds, so keep this pool shorter.
 export async function getDb() {
-  if (!_db && process.env.DATABASE_URL) {
-    try {
-      _db = drizzle(process.env.DATABASE_URL);
-    } catch (error) {
-      console.warn("[Database] Failed to connect:", error);
-      _db = null;
-    }
+  if (_db) return _db;
+  const connectionString =
+    process.env.DATABASE_URL || process.env.DRIZZLE_DATABASE_URL;
+  if (!connectionString) return null;
+
+  try {
+    _pool = createPool({
+      uri: connectionString,
+      connectionLimit: 10,
+      maxIdle: 5,
+      idleTimeout: 240_000,
+      enableKeepAlive: true,
+      waitForConnections: true,
+      queueLimit: 0,
+    });
+    _db = drizzle(_pool);
+    return _db;
+  } catch {
+    console.warn("[Database] Failed to initialize the connection pool");
+    _pool = null;
+    _db = null;
+    return null;
   }
-  return _db;
+}
+
+const transientReadErrorCodes = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "EPIPE",
+  "PROTOCOL_CONNECTION_LOST",
+  "ER_SERVER_SHUTDOWN",
+]);
+
+function isTransientConnectionError(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" && transientReadErrorCodes.has(code);
+}
+
+/** Retry a read once when a pooled connection was lost while idle. */
+export async function retryRead<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    if (!isTransientConnectionError(error)) throw error;
+    return operation();
+  }
+}
+
+export async function pingDatabase() {
+  const db = await getDb();
+  if (!db) return false;
+  await retryRead(() => db.execute(sql`select 1`));
+  return true;
+}
+
+export async function closeDb() {
+  const pool = _pool;
+  _db = null;
+  _pool = null;
+  if (pool) {
+    await new Promise<void>((resolve, reject) => {
+      pool.end(error => (error ? reject(error) : resolve()));
+    });
+  }
 }
 
 export async function upsertUser(user: InsertUser): Promise<void> {
@@ -28,64 +92,71 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     throw new Error("Database is not available");
   }
 
-  try {
-    const values: InsertUser = {
-      openId: user.openId,
-    };
-    const updateSet: Record<string, unknown> = {};
+  const values: InsertUser = { openId: user.openId };
+  const updateSet: Record<string, unknown> = {};
+  const textFields = ["name", "email", "loginMethod"] as const;
+  type TextField = (typeof textFields)[number];
 
-    const textFields = ["name", "email", "loginMethod"] as const;
-    type TextField = (typeof textFields)[number];
+  const assignNullable = (field: TextField) => {
+    const value = user[field];
+    if (value === undefined) return;
+    const normalized = value ?? null;
+    values[field] = normalized;
+    updateSet[field] = normalized;
+  };
 
-    const assignNullable = (field: TextField) => {
-      const value = user[field];
-      if (value === undefined) return;
-      const normalized = value ?? null;
-      values[field] = normalized;
-      updateSet[field] = normalized;
-    };
-
-    textFields.forEach(assignNullable);
-
-    if (user.lastSignedIn !== undefined) {
-      values.lastSignedIn = user.lastSignedIn;
-      updateSet.lastSignedIn = user.lastSignedIn;
-    }
-    if (user.role !== undefined) {
-      values.role = user.role;
-      updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
-      values.role = 'admin';
-      updateSet.role = 'admin';
-    }
-
-    if (!values.lastSignedIn) {
-      values.lastSignedIn = new Date();
-    }
-
-    if (Object.keys(updateSet).length === 0) {
-      updateSet.lastSignedIn = new Date();
-    }
-
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet,
-    });
-  } catch (error) {
-    console.error("[Database] Failed to upsert user:", error);
-    throw error;
+  textFields.forEach(assignNullable);
+  if (user.lastSignedIn !== undefined) {
+    values.lastSignedIn = user.lastSignedIn;
+    updateSet.lastSignedIn = user.lastSignedIn;
   }
+  if (user.role !== undefined) {
+    values.role = user.role;
+    updateSet.role = user.role;
+  } else if (user.openId === ENV.ownerOpenId) {
+    values.role = "admin";
+    updateSet.role = "admin";
+  }
+
+  if (!values.lastSignedIn) values.lastSignedIn = new Date();
+  if (Object.keys(updateSet).length === 0) {
+    updateSet.lastSignedIn = new Date();
+  }
+
+  await db
+    .insert(users)
+    .values(values)
+    .onDuplicateKeyUpdate({ set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot get user: database not available");
-    return undefined;
-  }
-
-  const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
+  if (!db) return undefined;
+  const result = await retryRead(() =>
+    db.select().from(users).where(eq(users.openId, openId)).limit(1)
+  );
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// Restrict account promotion to this explicit, finite administrative command.
+export async function promoteSyncedUserByEmail(email: string) {
+  const db = await getDb();
+  if (!db) throw new Error("DATABASE_UNAVAILABLE");
+
+  const matches = await retryRead(() =>
+    db
+      .select({ id: users.id, role: users.role })
+      .from(users)
+      .where(sql`LOWER(${users.email}) = ${email}`)
+  );
+  if (matches.length !== 1) {
+    throw new Error(
+      matches.length === 0 ? "USER_NOT_FOUND" : "EMAIL_NOT_UNIQUE"
+    );
+  }
+  const match = matches[0];
+  if (match.role !== "admin") {
+    await db.update(users).set({ role: "admin" }).where(eq(users.id, match.id));
+  }
+  return { id: match.id, changed: match.role !== "admin" };
+}

@@ -1,4 +1,5 @@
 import type { TranslationKey } from "./i18n-en";
+import { translate, type Language } from "./i18n";
 
 export type Category = "men" | "women" | "streetwear";
 export type Product = {
@@ -11,7 +12,26 @@ export type Product = {
   bestSeller: boolean;
   newArrival?: boolean;
   color: string;
+  localized?: {
+    names: Record<Language, string>;
+    descriptions: Record<Language, string>;
+  };
 };
+export function productText(
+  product: Product,
+  field: "name" | "description",
+  language: Language
+) {
+  const text =
+    field === "name"
+      ? product.localized?.names
+      : product.localized?.descriptions;
+  return (
+    text?.[language] ||
+    text?.en ||
+    translate(language, field === "name" ? product.title : product.description)
+  );
+}
 export const HERO_IMAGE =
   "/manus-storage/async-images/7EUbCEfXBrXkU13bu4LJiW/image-1.webp";
 export const products: Product[] = [

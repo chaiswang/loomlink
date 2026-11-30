@@ -1,0 +1,365 @@
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  LogOut,
+  Pencil,
+  Trash2,
+  ImagePlus,
+  Info,
+  LoaderCircle,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "../_core/hooks/useAuth";
+import { startLogin } from "../const";
+import { Brand, LanguageSwitcher, Modal } from "../components/ShopUI";
+import { useLanguage } from "../contexts/LanguageContext";
+import { adminApi, AdminApiError, type AdminProduct } from "../lib/adminApi";
+import { adminText, type AdminKey } from "../lib/adminText";
+import ProductEditor, { adminErrorKey } from "../components/ProductEditor";
+import { money } from "@shared/shop";
+import "./admin.css";
+
+export default function Admin() {
+  const { language } = useLanguage();
+  const t = (key: AdminKey) => adminText(language, key);
+  const auth = useAuth();
+  const queryClient = useQueryClient();
+  const [selected, setSelected] = useState<AdminProduct | null>(null);
+  const [editorKey, setEditorKey] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState("");
+  const [remove, setRemove] = useState<AdminProduct | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<AdminKey | null>(null);
+  const list = useQuery({
+    queryKey: ["admin-products", auth.user?.id],
+    enabled: auth.user?.role === "admin",
+    queryFn: () =>
+      adminApi<{ products: AdminProduct[] }>("/api/admin/products"),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  useEffect(() => {
+    const oldTitle = document.title;
+    document.title = "Product Admin | LoomLink";
+    const existing = document.querySelector('meta[name="robots"]');
+    const oldRobots = existing?.getAttribute("content");
+    const robots = existing || document.createElement("meta");
+    robots.setAttribute("name", "robots");
+    robots.setAttribute("content", "noindex,nofollow");
+    if (!existing) document.head.appendChild(robots);
+    return () => {
+      document.title = oldTitle;
+      if (!existing) robots.remove();
+      else if (oldRobots !== null && oldRobots !== undefined)
+        robots.setAttribute("content", oldRobots);
+      else robots.removeAttribute("content");
+    };
+  }, []);
+  const canDiscard = () => !dirty || window.confirm(t("discard"));
+  function choose(product: AdminProduct | null) {
+    if (busy || !canDiscard()) return;
+    setDirty(false);
+    setSelected(product);
+    setEditorKey(key => key + 1);
+  }
+  async function refresh() {
+    if (busy || !canDiscard()) return;
+    setDirty(false);
+    setSelected(null);
+    setEditorKey(key => key + 1);
+    await list.refetch();
+  }
+  function saved(product: AdminProduct) {
+    setDirty(false);
+    setSelected(product);
+    setEditorKey(key => key + 1);
+    void queryClient.invalidateQueries({ queryKey: ["admin-products"] });
+    void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+  }
+  async function deleteProduct() {
+    if (!remove) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await adminApi<void>(
+        `/api/admin/products/${encodeURIComponent(remove.id)}`,
+        { method: "DELETE" }
+      );
+      if (selected?.id === remove.id) {
+        setSelected(null);
+        setDirty(false);
+        setEditorKey(key => key + 1);
+      }
+      setRemove(null);
+      toast.success(t("deleted"));
+      await queryClient.invalidateQueries({ queryKey: ["admin-products"] });
+      void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    } catch (error) {
+      setDeleteError(adminErrorKey(error));
+    } finally {
+      setDeleting(false);
+    }
+  }
+  const filtered = (list.data?.products || []).filter(product =>
+    Object.values(product.names).some(name =>
+      name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
+    )
+  );
+  const sessionError =
+    list.error instanceof AdminApiError && list.error.status === 401;
+  return (
+    <div className="admin-app">
+      <header className="admin-header">
+        <div className="wrap">
+          <a href="/" aria-label="LoomLink">
+            <Brand />
+          </a>
+          <div>
+            <LanguageSwitcher />
+            <a
+              className="admin-back"
+              href="/"
+              onClick={event => {
+                if (busy || !canDiscard()) event.preventDefault();
+              }}
+            >
+              <ArrowLeft size={16} />
+              {t("back")}
+            </a>
+            {auth.user && (
+              <button
+                className="admin-icon-button"
+                aria-label={t("logout")}
+                disabled={busy || deleting}
+                onClick={() => {
+                  if (canDiscard())
+                    void auth.logout().catch(() => toast.error(t("error")));
+                }}
+              >
+                <LogOut size={18} />
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+      <main className="wrap admin-main">
+        <div className="admin-title">
+          <p className="eyebrow">
+            <ShieldCheck size={14} />
+            LOOMLINK ADMIN
+          </p>
+          <h1>{t("title")}</h1>
+          <p>{t("subtitle")}</p>
+        </div>
+        {auth.loading ? (
+          <div className="admin-access admin-panel" role="status">
+            <LoaderCircle className="admin-spinner" />
+            {t("loading")}
+          </div>
+        ) : !auth.user ? (
+          <section className="admin-access admin-panel">
+            <ShieldCheck size={36} />
+            <h2>{t("loginTitle")}</h2>
+            <p>{auth.error ? t("unavailable") : t("loginHint")}</p>
+            <button
+              className="button button-orange"
+              onClick={() => startLogin()}
+            >
+              {t("login")}
+            </button>
+            {auth.error && (
+              <button
+                className="admin-text-action"
+                onClick={() => void auth.refresh()}
+              >
+                {t("retry")}
+              </button>
+            )}
+          </section>
+        ) : auth.user.role !== "admin" ? (
+          <section className="admin-access admin-panel">
+            <ShieldCheck size={36} />
+            <h2>{t("forbiddenTitle")}</h2>
+            <p>{t("forbidden")}</p>
+            <strong>{auth.user.email || auth.user.name}</strong>
+            <button
+              className="button button-outline"
+              onClick={() => void auth.refresh()}
+            >
+              {t("refresh")}
+            </button>
+          </section>
+        ) : (
+          <>
+            <div className="admin-notice">
+              <Info size={17} />
+              <span>{t("notice")}</span>
+            </div>
+            <div className="admin-workspace">
+              <aside className="admin-panel admin-product-list">
+                <div className="admin-list-heading">
+                  <h2>
+                    {t("list")}
+                    <small>{list.data?.products.length ?? "—"}</small>
+                  </h2>
+                  <button
+                    className="admin-icon-button"
+                    aria-label={t("refresh")}
+                    disabled={busy || deleting || list.isFetching}
+                    onClick={() => void refresh()}
+                  >
+                    <RefreshCw
+                      size={17}
+                      className={list.isFetching ? "admin-spinner" : ""}
+                    />
+                  </button>
+                </div>
+                <button
+                  className="button button-orange full"
+                  onClick={() => choose(null)}
+                  disabled={busy || deleting}
+                >
+                  <Plus size={17} />
+                  {t("newProduct")}
+                </button>
+                <label className="admin-search">
+                  <Search size={17} />
+                  <input
+                    type="search"
+                    aria-label={t("search")}
+                    placeholder={t("search")}
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                  />
+                </label>
+                {list.isPending ? (
+                  <p className="admin-list-message" role="status">
+                    {t("loading")}
+                  </p>
+                ) : list.isError ? (
+                  <div className="admin-error" role="alert">
+                    <p>{t(adminErrorKey(list.error))}</p>
+                    <button
+                      className="admin-text-action"
+                      onClick={() =>
+                        sessionError ? startLogin() : void list.refetch()
+                      }
+                    >
+                      {t(sessionError ? "login" : "retry")}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {list.data.products.some(p => p.isSample) && (
+                      <p className="admin-help admin-sample-hint">
+                        {t("sampleHint")}
+                      </p>
+                    )}
+                    <div className="admin-list-items">
+                      {filtered.map(product => (
+                        <article
+                          className={`admin-list-item ${selected?.id === product.id ? "selected" : ""}`}
+                          key={product.id}
+                        >
+                          <button
+                            className="admin-product-select"
+                            disabled={busy || deleting}
+                            onClick={() => choose(product)}
+                            aria-label={`${t("edit")}: ${product.names[language]}`}
+                          >
+                            {product.image ? (
+                              <img src={product.image} alt="" />
+                            ) : (
+                              <span className="admin-list-photo">
+                                <ImagePlus size={21} />
+                              </span>
+                            )}
+                            <span>
+                              <strong>{product.names[language]}</strong>
+                              <small>{money(product.prices[0], "LAK")}</small>
+                              <span
+                                className={`admin-status ${product.published ? "visible" : ""}`}
+                              >
+                                {t(product.published ? "active" : "draft")}
+                              </span>
+                              {product.isSample && <small>{t("sample")}</small>}
+                            </span>
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            className="admin-delete-button"
+                            aria-label={`${t("delete")}: ${product.names[language]}`}
+                            disabled={busy || deleting}
+                            onClick={() => {
+                              if (!canDiscard()) return;
+                              setRemove(product);
+                              setDeleteError(null);
+                            }}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                    {!filtered.length && (
+                      <p className="admin-list-message">
+                        {search ? t("notFound") : t("empty")}
+                      </p>
+                    )}
+                  </>
+                )}
+              </aside>
+              <ProductEditor
+                key={editorKey}
+                product={selected}
+                onSaved={saved}
+                onDirty={setDirty}
+                onBusy={setBusy}
+              />
+            </div>
+          </>
+        )}
+      </main>
+      <Modal
+        open={!!remove}
+        onClose={() => {
+          if (!deleting) setRemove(null);
+        }}
+        title={t("deleteTitle")}
+      >
+        <div className="admin-delete-confirm">
+          <strong>{remove?.names[language]}</strong>
+          <p>{t("deleteHint")}</p>
+          {deleteError && (
+            <div className="admin-error" role="alert">
+              {t(deleteError)}
+            </div>
+          )}
+          <div>
+            <button
+              className="button button-outline"
+              disabled={deleting}
+              onClick={() => setRemove(null)}
+            >
+              {t("cancel")}
+            </button>
+            <button
+              className="button admin-danger"
+              disabled={deleting}
+              onClick={() => void deleteProduct()}
+            >
+              {t(deleting ? "deleting" : "confirmDelete")}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

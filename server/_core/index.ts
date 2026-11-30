@@ -8,15 +8,35 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { registerShopRoutes } from "../shopRoutes";
+import { registerProductRoutes } from "../productRoutes";
+import { isDatabaseConfigured, pingDatabase } from "../db";
 
 async function startServer() {
   const app = express();
   const server = createServer(app);
-  // Configure body parser with larger size limit for file uploads
+
+  app.get("/api/health", async (_req, res) => {
+    try {
+      if (isDatabaseConfigured() && !(await pingDatabase())) {
+        res.status(503).json({ status: "not_ready", database: "unavailable" });
+        return;
+      }
+      res.json({
+        status: "ok",
+        database: isDatabaseConfigured() ? "ready" : "not_configured",
+      });
+    } catch {
+      res.status(503).json({ status: "not_ready", database: "unavailable" });
+    }
+  });
+
+  // These routes install their own body parsers after authentication and CSRF checks.
+  registerProductRoutes(app);
+  registerShopRoutes(app);
+
+  // General parsers remain available to OAuth and tRPC routes.
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
-  app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
-  registerShopRoutes(app);
   app.get("/api/platform/config.js", (_req, res) => {
     res
       .set("Cache-Control", "no-store")

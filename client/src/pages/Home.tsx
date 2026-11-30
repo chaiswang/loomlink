@@ -33,8 +33,8 @@ import {
 import Catalog from "../components/Catalog";
 import PackageFinder from "../components/PackageFinder";
 import { Shipping, Tracking } from "../components/ShippingTracking";
+import { adminText } from "../lib/adminText";
 import {
-  products as seedProducts,
   packages,
   HERO_IMAGE,
   cartTotal,
@@ -43,6 +43,7 @@ import {
   normalizeQuantity,
   whatsAppUrl,
   formatNumber,
+  productText,
   type Product,
   type CartItem,
   type ServicePackage,
@@ -68,7 +69,9 @@ export default function Home() {
         ? saved
             .filter(
               item =>
-                seedProducts.some(p => p.id === item?.productId) &&
+                typeof item?.productId === "string" &&
+                item.productId.length > 0 &&
+                item.productId.length <= 80 &&
                 Number.isFinite(item.quantity)
             )
             .map(item => ({
@@ -89,16 +92,27 @@ export default function Home() {
   }, [cart]);
   const catalog = useQuery({
     queryKey: ["catalog"],
-    initialData: seedProducts,
     retry: 1,
     queryFn: async () => {
       const response = await fetch("/api/catalog");
       if (!response.ok) throw new Error("catalog unavailable");
-      return (await response.json()).products as Product[];
+      return (await response.json()) as { products: Product[]; demo: boolean };
     },
   });
-  const productData = catalog.data;
-  const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const productData = catalog.data?.products ?? [];
+  useEffect(() => {
+    if (!catalog.isSuccess) return;
+    const ids = new Set(catalog.data.products.map(product => product.id));
+    setCart(prev =>
+      prev.some(item => !ids.has(item.productId))
+        ? prev.filter(item => ids.has(item.productId))
+        : prev
+    );
+  }, [catalog.isSuccess, catalog.data]);
+  const activeCart = cart.filter(item =>
+    productData.some(product => product.id === item.productId)
+  );
+  const itemCount = activeCart.reduce((sum, item) => sum + item.quantity, 0);
   const total = cartTotal(cart, productData);
   function add(product: Product, quantity: number) {
     setCart(prev => {
@@ -132,7 +146,7 @@ export default function Home() {
   const message = !intent
     ? ""
     : intent.kind === "order"
-      ? orderMessage(language, cart)
+      ? orderMessage(language, activeCart, productData)
       : intent.kind === "package"
         ? bookingMessage(language, intent.service)
         : intent.kind === "tracking"
@@ -147,7 +161,7 @@ export default function Home() {
             : t("contactMessage");
   const waUrl = whatsAppUrl(message);
   const checkout = () => {
-    const url = whatsAppUrl(orderMessage(language, cart));
+    const url = whatsAppUrl(orderMessage(language, activeCart, productData));
     if (url) window.open(url, "_blank", "noopener,noreferrer");
     else contact({ kind: "order" });
   };
@@ -339,8 +353,14 @@ export default function Home() {
             <button onClick={() => void catalog.refetch()}>{t("retry")}</button>
           </div>
         )}
+        {catalog.isPending && (
+          <div className="api-notice wrap" role="status">
+            {adminText(language, "loading")}
+          </div>
+        )}
         <Catalog
           products={productData}
+          demo={catalog.data?.demo}
           search={search}
           clearSearch={() => setSearch("")}
           add={add}
@@ -450,6 +470,7 @@ export default function Home() {
             <a href="#catalog">{t("products")}</a>
             <a href="#shipping">{t("shipping")}</a>
             <a href="#tracking">{t("tracking")}</a>
+            <a href="/admin">{adminText(language, "manage")}</a>
           </div>
           <div className="footer-contact">
             <h4>{t("footerContact")}</h4>
@@ -506,17 +527,20 @@ export default function Home() {
         title={`${t("cart")} (${itemCount})`}
         kind="drawer"
       >
-        {cart.length ? (
+        {activeCart.length ? (
           <>
             <div className="cart-items">
-              {cart.map(item => {
+              {activeCart.map(item => {
                 const product = productData.find(p => p.id === item.productId);
                 if (!product) return null;
                 return (
                   <div className="cart-item" key={item.productId}>
-                    <img src={product.image} alt={t(product.title)} />
+                    <img
+                      src={product.image}
+                      alt={productText(product, "name", language)}
+                    />
                     <div className="cart-item-info">
-                      <h4>{t(product.title)}</h4>
+                      <h4>{productText(product, "name", language)}</h4>
                       <p>
                         {money(unitPrice(product, item.quantity), "LAK")}{" "}
                         {t("perPiece")}
@@ -531,7 +555,7 @@ export default function Home() {
                         />
                         <button
                           className="remove-button"
-                          aria-label={`${t("remove")}: ${t(product.title)}`}
+                          aria-label={`${t("remove")}: ${productText(product, "name", language)}`}
                           onClick={() =>
                             setCart(prev =>
                               prev.filter(
