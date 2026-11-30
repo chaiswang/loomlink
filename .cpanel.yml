@@ -1,5 +1,7 @@
 ---
+# Preparation only. Do not activate production until the owner authorizes it.
+# Never copy the repository/source/.env into public_html.
+# See docs/cpanel-deployment.md for private app root and Passenger setup.
 deployment:
   tasks:
-    - export DEPLOYPATH=/home/ztcpszw1/public_html/marketmate.la/
-    - /bin/cp -R * $DEPLOYPATH
+    - /bin/echo 'MarketMate preparation only - no files copied, no build, no restart, no deployment.'

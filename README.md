@@ -11,7 +11,7 @@ MarketMate combines sourcing-agency services with retail and wholesale clothing 
 
 Start with the Webdev skill's default-template guide. Platform login, storage, payments and service contracts live in its shared references; read the relevant capability before extending its helper.
 
-`server/_core/publicConfig.ts` exposes only named public runtime values. Private keys stay server-side. The platform serves managed `/manus-storage/` assets; the application does not register a second proxy.
+`server/_core/publicConfig.ts` exposes only named public runtime values. Private keys stay server-side. On Manus-managed hosting, the platform serves `/manus-storage/` assets and the application does not register a second proxy. The cPanel-only bootstrap explicitly opts into the restricted external-host resolver described below.
 
 Platform configuration is readable and editable through `webdev.config`. Default settings are initial values, not enforced constraints. The agent may modify the files, commands and configuration or follow the flexible guide for another stack.
 
@@ -40,3 +40,11 @@ Product prices are snapshotted and recalculated on the server in LAK. Shipping i
 The repository-root `index.html` is a standalone GitHub Pages demo containing sample catalog/tracking data. It does not run Express, authenticate Admin/Staff, access MySQL, create orders, report transfer slips, or save product/order changes. Use the connected full application for those backend functions. Tests use isolated mocks and must never create test orders in the shared managed database.
 
 After the parent frontend build is ready, set `MARKETMATE_ASSET_ORIGIN` to the actual HTTP(S) origin that can serve the existing `/manus-storage/` sample images, then run `pnpm build:static && python3 scripts/export-static-demo.py --asset-origin "$MARKETMATE_ASSET_ORIGIN"`. The exporter does not guess or persist the origin. The script writes only the root `index.html`; it does not deploy the file.
+
+## cPanel full-stack preparation — not deployed
+
+`pnpm build:cpanel` creates a local allowlisted package in `build/cpanel-production/` with the complete React/PWA output and production Express backend. Its Passenger `app.js` is a CommonJS loader for the ESM backend; install target-OS dependencies with the pinned pnpm and frozen lockfile. The bundle does not contain `.env`, node_modules or source folders and must live in a private application root, never a public document root.
+
+See [the Thai cPanel deployment guide](docs/cpanel-deployment.md). Node.js/Passenger availability, supported OAuth redirect/credentials, external MySQL connectivity/data migration and storage access still need confirmation. The cPanel package opts into a public-image-only storage resolver; private payment slips remain behind the existing authorized API. On Manus, the platform-owned storage gateway remains unchanged.
+
+The checked-in `.cpanel.yml` is now preparation-only: it echoes a message and does not copy files, build, restart or activate the app. The owner has authorized pushing this preparation to GitHub, not activating the live site. In cPanel use Git Version Control → Manage → Pull or Deploy → Update from Remote to retrieve the source. Deploy HEAD Commit runs only the no-op message for this version; activation, database migration and cleanup of old source files require a separate approved action.

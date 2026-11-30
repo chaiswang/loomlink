@@ -6,7 +6,8 @@ import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import { serveStatic, setupVite } from "./vite";
+import { serveStatic } from "./static";
+import { registerStorageProxy } from "./storageProxy";
 import { registerShopRoutes } from "../shopRoutes";
 import { registerProductRoutes } from "../productRoutes";
 import { registerOrderRoutes } from "../orderRoutes";
@@ -30,6 +31,11 @@ async function startServer() {
       res.status(503).json({ status: "not_ready", database: "unavailable" });
     }
   });
+
+  // Manus gateways resolve these paths themselves. Only external hosts opt in.
+  if (process.env.MARKETMATE_EXTERNAL_STORAGE_PROXY === "1") {
+    registerStorageProxy(app);
+  }
 
   // These routes install their own body parsers after authentication and CSRF checks.
   registerProductRoutes(app);
@@ -56,6 +62,7 @@ async function startServer() {
   );
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
+    const { setupVite } = await import("./vite");
     await setupVite(app, server);
   } else {
     serveStatic(app);

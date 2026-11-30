@@ -190,3 +190,19 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [x] แสดงเฉพาะ standalone PWA ไม่แสดงเมื่อเข้าชมผ่าน browser ปกติ; ไม่ซ่อนเนื้อหาแอปก่อน first render, มี fallback ปิด splash เมื่อ startup ขัดข้อง และเคารพ `prefers-reduced-motion`
 
 หลักฐาน: `pnpm check`, production build และ 133 tests ผ่าน; regression ยืนยัน standalone gates, minimum 1.45 วินาที, app-ready signal, safety timeout และ reduced-motion styles. ยังไม่ได้ทดสอบติดตั้งเปิดแอปบนโทรศัพท์จริง.
+
+## เตรียม cPanel สำหรับ PWA และ Backend — 30 พฤศจิกายน 2026
+
+- [x] เตรียมแพ็กเกจ build สำหรับ PWA แอปตัวเต็มพร้อม Express/tRPC Backend; แยก production static serving จาก dev-only Vite imports พร้อม startup สำหรับ Passenger, lockfile และ dependency policy โดยไม่บรรจุ source tree, credentials หรือ node_modules และไม่คัดลอก root HTML demo ไปเป็นแอปจริง
+- [x] ปิด `.cpanel.yml` ที่คัดลอก repository root เข้า public_html ให้เป็น preparation-only no-op และเตรียมคู่มือตั้งค่า private app root, public assets, Node.js, MySQL, Manus OAuth/Storage และการเก็บ encryption key/ข้อมูลเดิมโดยไม่อ้างว่าการย้ายพร้อมใช้งานก่อนยืนยัน hosting
+- [x] เตรียม opt-in resolver เฉพาะ public storage บน external host บล็อก private/ และ key ผิดรูปแบบ และตัวตรวจ environment ที่ไม่พิมพ์ secret/ไม่เชื่อมเครือข่าย; ยืนยันด้วย mocks และ local artifact smoke checks โดยไม่เขียน DB/storage หรือเปลี่ยน auth/roles
+- [x] เก็บชุดแก้ไขเฉพาะ workspace/แพ็กเกจในรอบนี้ ไม่ push main เพราะยังไม่ยืนยัน GitHub→cPanel auto-deploy, ไม่ Publish/Deploy, ไม่เปลี่ยน DNS/SSL/document root, ไม่ migration/seed/เขียนฐานข้อมูล และรออนุญาตก่อนเปลี่ยนเว็บจริง
+- [ ] ยืนยันว่าแพ็กเกจ cPanel มี Node.js/Application Manager/Passenger, เวอร์ชัน Node ที่เหมาะสม, เส้นทาง app/document root จริง และไม่มี auto-deploy ที่ขัดกับข้อจำกัด ก่อนเริ่มการติดตั้งจริงเมื่อได้รับอนุญาต
+
+หลักฐานชุดเตรียม: `pnpm check`, 22 test files / 157 tests แบบ mock-only, `pnpm build`, `pnpm build:cpanel` และ `git diff --check` ผ่าน. แพ็กเกจแยกใน `/tmp` ติดตั้ง `pnpm 10.18.0 install --prod --frozen-lockfile` สำเร็จ; `pnpm ignored-builds` แสดง None, runtime โหลด sharp ได้ และไม่มี Vite ติดตั้งใน production dependencies. Startup ปฏิเสธ env ไม่ครบ; เมื่อใช้ค่าทดสอบปลอมและฐานข้อมูล localhost ที่เชื่อมไม่ได้ เปิด `/`, `/admin`, manifest, worker, offline, routes JSON และ PNG icons ได้ 200/MIME ถูกต้อง, runtime public config ไม่แสดง secret, protected product API ได้ 401, private storage/missing API/assets/.env/package.json ได้ 404. Health ได้ 503 ตามคาดเมื่อใช้ DB ปลอม ไม่ได้เชื่อม/เขียนฐานข้อมูลร่วมจริง. ปิด test process แล้ว ไม่มี service เพิ่มค้างอยู่. ทั้งหมดเป็น local startup ไม่ใช่การทดสอบ Passenger/บัญชีจริง/OAuth redirect/Storage round-trip หรือ Deploy บน cPanel.
+
+ผลตรวจ implementation แบบอ่านอย่างเดียว: ไม่พบ concrete blocker ใน CommonJS startup → ESM backend, dependency/lockfile layout, public-only storage resolver, private-slip authorization, no-op cPanel tasks หรือ Preview default behavior. การติดตั้งและ startup แยกด้วยค่าทดสอบของ parent ผ่านตามหลักฐานด้านบน แต่ยังไม่ได้ทดสอบ Passenger/Node บนโฮสต์จริง, app/document-root mapping, target-OS sharp, credentials, MySQL/schema/data, OAuth callback และ Storage permissions. HEAD และ remote main ยังคง `2b84196fb216c98d6a70bfc6c3b59371126a7547`; ชุดแก้ไขนี้ยังเป็น local workspace ที่ไม่ถูก commit/push/checkpoint หรือ Deploy. ส่งแพ็กเกจ build และคู่มือภาษาไทยโดยไม่ใส่ secrets.
+
+## Push ที่ผู้ใช้อนุญาตเพิ่มเติม — 30 พฤศจิกายน 2026 เวลา 20:42
+
+- [x] ส่งชุดเตรียม cPanel ล่าสุดที่ตรวจแล้วไป `origin/main` ตามคำสั่งใหม่ของผู้ใช้ โดยไม่ Publish/Deploy เว็บไซต์ ไม่เขียน DB หรือเปลี่ยน DNS/SSL. ให้คำแนะนำสั้น ๆ ว่า cPanel ใช้ Git Version Control → Manage → Pull or Deploy → Update from Remote; `.cpanel.yml` ของ commit ใหม่นี้เป็น no-op การดึงหรือ Deploy HEAD ไม่เปิดแอปจริง/เปลี่ยนไอคอนให้เอง ยังต้องตั้ง Node/Passenger และบริการที่เกี่ยวข้องก่อน. TypeScript และ 157 tests ผ่านซ้ำก่อน commit; ผล push ยืนยันจาก Git transport/checkpoint receipt ไม่ใช่จากเครื่องหมายในเอกสารนี้

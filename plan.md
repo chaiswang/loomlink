@@ -75,3 +75,17 @@ Service worker cache เฉพาะ shell asset และหน้าอธิ�
 ## PWA launch splash — 30 พฤศจิกายน 2026
 
 เมื่อเปิดแอปจากไอคอน ให้แสดงหน้าจอเปิดแอปเต็มจออย่างสง่างามในโทน ivory/teal/orange พร้อมโลโก้ MarketMate เดิมและ wordmark. จำกัดให้แสดงเฉพาะ PWA standalone (Android `display-mode: standalone`, iOS `navigator.standalone`) ไม่แสดงเมื่อเปิดเว็บไซต์ตามปกติ. ใช้ splash static ใน `client/index.html` และ preload โลโก้; ซ่อน root/ปิดการโต้ตอบระหว่าง overlay และส่ง app-ready event หลัง React render ครั้งแรก. แสดงอย่างน้อยประมาณ 1.45 วินาทีพร้อม fade สั้น มี fallback ป้องกัน overlay ค้าง และเคารพ `prefers-reduced-motion`. ไม่เปลี่ยน backend, database, worker cache scope, root static `index.html`, publication หรือ DNS/SSL.
+
+## เตรียม cPanel สำหรับแอปตัวเต็ม — 30 พฤศจิกายน 2026
+
+ผู้ใช้เลือกให้เตรียม cPanel เพื่อเสิร์ฟ PWA ที่มี Express/tRPC/MySQL Backend ไม่ใช่ root HTML demo โดยการ Deploy จริงต้องรออนุญาต แก้เฉพาะ workspace และสร้างแพ็กเกจติดตั้ง; ไม่ push GitHub ในรอบนี้เพราะยังไม่ยืนยันว่า integration ไป cPanel ทำ Deploy อัตโนมัติหรือไม่ ไม่เปลี่ยน DNS/SSL, document root, hosting config, ฐานข้อมูล, roles หรือไฟล์บนเว็บจริง
+
+แทน `.cpanel.yml` เดิมที่ใช้ `cp -R *` ด้วย preparation-only no-op ป้องกันการคัดลอก source สู่ public_html; เตรียม build script สร้างแพ็กเกจจาก allowlist ใน `build/` ที่ไม่มี .git, source tree, node_modules หรือ secrets. แอปอยู่ใน private application root นอก public_html, static output อยู่ใน `dist/public`, startup `app.js` เป็น CommonJS wrapper ที่ import backend ESM; production bundle ต้องไม่ import Vite/build plugins จึงแยก static serving ออกจาก dev middleware และกำจัด dev import เฉพาะ cPanel build. คง frontend/PWA, permissions และ business flows เดิม
+
+`deploy/cpanel/` เก็บ startup/check-env และ environment template ที่ไม่มีค่าจริง; `scripts/build-cpanel.mjs` build frontend/backend และคัดลอก lockfile/workspace policy/patches สำหรับติดตั้ง production dependencies บน target OS; `docs/cpanel-deployment.md` อธิบาย Node.js/Application Manager/Passenger requirements, private root/static root, OAuth callback, DB/schema/data/admin preservation, encrypted slip key preservation, และขั้นตอนที่ห้ามรันก่อนอนุญาต. ตัวตรวจ env เป็น local-only ตรวจชื่อ/รูปแบบโดยไม่เชื่อมเครือข่ายหรือเขียนฐานข้อมูล. การเข้าถึง public storage บน external host ใช้ resolver แบบ opt-in ที่บล็อก private/ และ key ผิดรูปแบบ; ถ้า credentials หรือ OAuth redirect policy ไม่พร้อมต้องรายงานเป็น blocker ไม่สร้าง login จำลองหรือยืนยันว่าพร้อมใช้งานแล้ว
+
+ต้องตรวจ frozen-lockfile production install/startup ใน local isolated artifact โดยล้าง platform credentials และใช้ค่าทดสอบเฉพาะที่ไม่ติดต่อบริการจริง; tests ใช้ mocks ไม่มี migration/seed/admin grant/order/slip write. ให้ผู้ใช้ตรวจเมนู Setup Node.js App / Application Manager และเวอร์ชัน Node ก่อนเลือกวิธี activate จริง เอกสาร/แพ็กเกจนี้ไม่ตั้งค่า Passenger หรือปรับโดเมนให้อัตโนมัติ
+
+## อนุญาต push ชุดเตรียม cPanel — 30 พฤศจิกายน 2026 เวลา 20:42
+
+ผู้ใช้สั่งให้ push โค้ดล่าสุดขึ้น GitHub และขอวิธีดึงใน cPanel แบบสั้นที่สุด จึงอนุญาตให้ commit/push ชุดเตรียมที่ตรวจแล้วไป main แทนข้อจำกัดไม่ push ในรอบก่อน ยังคงไม่สั่ง Deploy/Publish, ไม่แตะโฮสต์จริง, DNS/SSL หรือฐานข้อมูล. `.cpanel.yml` ของชุดนี้เป็น no-op; การดึง source และกด Deploy HEAD Commit จึงไม่ทำให้เว็บจริงเปลี่ยน ต้องอธิบายแยกจากขั้นเปิด Node.js แอปตัวเต็มอย่างชัดเจน
