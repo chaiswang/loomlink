@@ -19,7 +19,7 @@ Platform configuration is readable and editable through `webdev.config`. Default
 
 The connected full-stack site includes a Web App Manifest and install icons. On Android, open it in Chrome and choose **Install app** or **Add to Home screen**. On iPhone/iPad, open it in Safari, tap **Share**, then **Add to Home Screen**. Installation requires a browser-supported secure HTTPS origin with a trusted certificate; the repository change alone does not deploy the site or repair a domain certificate.
 
-The service worker caches only public static assets and a small offline help page. It does not cache API responses, Admin/session pages, customer data, orders, payment reports, transfer slips, uploads, or object-storage responses. Orders, tracking, transfer reports, and Admin continue to require an internet connection. The repository-root `index.html` remains a static demo without the live backend; install the connected full application for real business functions.
+The service worker caches only public static assets and a small offline help page. It does not cache API responses, Admin/session pages, customer data, orders, payment reports, transfer slips, uploads, or object-storage responses. Orders, tracking, transfer reports, and Admin continue to require an internet connection. The installed PWA shows a brief MarketMate launch screen while React initializes; normal browser visits skip it. The repository-root `index.html` remains a static demo without the live backend; install the connected full application for real business functions.
 
 The square app icon contains the MarketMate symbol and wordmark. If you already added an older icon to the home screen, remove that shortcut and add it again after the updated full application is deployed.
 

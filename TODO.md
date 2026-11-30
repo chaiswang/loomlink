@@ -183,3 +183,10 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 หลักฐานไอคอน: ตรวจภาพ standard และ maskable แล้วว่าสัญลักษณ์เดิมและชื่อ MarketMate ครบ. สคริปต์แปลง WebP ต้นฉบับเป็น PNG ก่อนฝังใน SVG เพื่อให้ renderer แสดงโลโก้ได้จริง; สร้าง PNG 180/192/512 และ maskable 512 พร้อม alias สำหรับ URLs เดิมโดยคง favicon เดิม. Build ผ่าน; HTTP แบบอ่านอย่างเดียวคืน 200 และ MIME/ขนาด PNG ถูกต้องสำหรับ manifest, worker v2, offline page และไอคอนใหม่. ไม่มีการแก้ฐานข้อมูลหรือทดสอบติดตั้งบนโทรศัพท์จริง.
 
 ก่อนส่งมอบ `pnpm check`, 20 test files / 132 tests, production build, Prettier, syntax validation และ `git diff --check` ผ่าน. ผู้ตรวจทานอิสระยืนยันการเชื่อม Android/iOS, safe area และ cache safety; ข้อพบเรื่องแผนเดิมถูกแทนที่ได้รับการแก้โดยรักษาแผนเดิมทั้งหมดและต่อท้ายแผนไอคอนใหม่. ตรวจแล้ว `publishing.auto_publish:false`; ส่งชุดแก้ไขไป `origin/main` โดยไม่สั่ง Publish.
+
+## PWA launch splash — 30 พฤศจิกายน 2026
+
+- [x] เมื่อเปิด MarketMate จากไอคอน PWA บน Android/iOS ให้เห็นโลโก้และชื่อ MarketMate บน launch screen ที่ดูสง่างามในสีแบรนด์ประมาณ 1–2 วินาทีระหว่างที่ React เริ่มทำงาน
+- [x] แสดงเฉพาะ standalone PWA ไม่แสดงเมื่อเข้าชมผ่าน browser ปกติ; ไม่ซ่อนเนื้อหาแอปก่อน first render, มี fallback ปิด splash เมื่อ startup ขัดข้อง และเคารพ `prefers-reduced-motion`
+
+หลักฐาน: `pnpm check`, production build และ 133 tests ผ่าน; regression ยืนยัน standalone gates, minimum 1.45 วินาที, app-ready signal, safety timeout และ reduced-motion styles. ยังไม่ได้ทดสอบติดตั้งเปิดแอปบนโทรศัพท์จริง.

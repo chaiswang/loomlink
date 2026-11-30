@@ -22,6 +22,14 @@ const entry = readFileSync(
   fileURLToPath(new URL("../main.tsx", import.meta.url)),
   "utf8"
 );
+const app = readFileSync(
+  fileURLToPath(new URL("../App.tsx", import.meta.url)),
+  "utf8"
+);
+const splashController = readFileSync(
+  fileURLToPath(new URL("./pwaLaunchSplash.ts", import.meta.url)),
+  "utf8"
+);
 const html = publicFile("../index.html");
 
 describe("MarketMate PWA safety contract", () => {
@@ -56,6 +64,24 @@ describe("MarketMate PWA safety contract", () => {
     expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"');
     expect(html).toContain('href="/brand/marketmate-app-icon-180.png"');
     expect(offline).toContain('src="/brand/marketmate-app-icon-192.png"');
+  });
+
+  it("shows a branded launch splash only in standalone mode until the app is ready", () => {
+    expect(html).toContain('id="marketmate-launch-splash"');
+    expect(html).toContain('src="/brand/marketmate-mark.webp"');
+    expect(html).toContain("MarketMate<span>.</span>");
+    expect(html).toContain("@media (display-mode: standalone)");
+    expect(html).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(splashController).toContain('"(display-mode: standalone)"');
+    expect(splashController).toContain("standalone?: boolean");
+    expect(splashController).toContain(
+      "!isStandaloneDisplayMode && !isIosStandalone"
+    );
+    expect(splashController).toContain("MINIMUM_SPLASH_MS = 1450");
+    expect(splashController).toContain("APP_READY_FALLBACK_MS = 7000");
+    expect(splashController).toContain('"marketmate:app-ready"');
+    expect(entry).toContain('import "./lib/pwaLaunchSplash"');
+    expect(app).toContain('new Event("marketmate:app-ready")');
   });
 
   it("never caches API, auth, object-storage or dynamic navigation responses", () => {
