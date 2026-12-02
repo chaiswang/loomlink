@@ -1,0 +1,1146 @@
+/* MarketMate dark theme. Import this stylesheet after index.css and apply .dark to <html>. */
+html.dark {
+  color-scheme: dark;
+  --background: #0b1519;
+  --foreground: #e8f0ee;
+  --primary: #0b5d57;
+  --primary-foreground: #ffffff;
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--foreground);
+  --color-accent: var(--marketmate-ivory);
+  --color-accent-foreground: var(--foreground);
+  --color-secondary: var(--marketmate-ivory);
+  --color-secondary-foreground: var(--foreground);
+  --muted: #16262b;
+  --muted-foreground: #a8b8b8;
+  --border: #2a3b40;
+  --ring: #f47735;
+  --card: #122126;
+  --popover: #142329;
+  --marketmate-teal: #0b5d57;
+  --marketmate-orange: #f47735;
+  --marketmate-ivory: #172522;
+  --orange: #f47735;
+  --navy: #0b5d57;
+  --ink: #e8f0ee;
+}
+
+html.dark body {
+  color: var(--foreground);
+  background: var(--background);
+}
+
+html.dark ::placeholder {
+  color: #91a3a3;
+  opacity: 1;
+}
+
+html.dark :is(input, textarea, select) {
+  color-scheme: dark;
+}
+
+html.dark :is(input, textarea, select):focus-visible,
+html.dark button:focus-visible,
+html.dark a:focus-visible {
+  outline-color: var(--ring);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid #d7e3dd;
+  border-radius: 7px;
+  color: #0b5d57;
+  background: #f6f9f6;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.theme-toggle:hover {
+  border-color: #a9c2b7;
+  background: #edf4ef;
+}
+
+.theme-toggle svg {
+  flex: 0 0 auto;
+  color: #bc4d18;
+}
+
+.theme-toggle-label {
+  line-height: 1;
+}
+
+/* Shared surfaces and readable headings. Brand teal remains dark when used as a fill. */
+html.dark :is(
+  h1,
+  h2,
+  h3,
+  h4,
+  .brand,
+  .brand-link,
+  .product-name,
+  .package-card h3,
+  .package-price,
+  .base-rate h3,
+  .estimator-title h3,
+  .estimate-result strong,
+  .shipment-details strong,
+  .tracking-bottom p strong,
+  .dialog-heading h2,
+  .cart-item h4,
+  .cart-item-info > strong,
+  .cart-summary > div,
+  .empty-cart h3,
+  .product-detail-layout h3,
+  .detail-total,
+  .order-checkout-summary h3,
+  .order-summary-block h3,
+  .order-fulfillment-block h3,
+  .order-history-block h3,
+  .order-report-section h3,
+  .order-item-list li strong,
+  .order-summary-shipping strong,
+  .order-receipt h3,
+  .order-reference-value code,
+  .order-private-reference strong,
+  .order-copy-button,
+  .order-summary-block dd,
+  .order-step-label,
+  .order-event-list strong,
+  .order-receipt-items li,
+  .order-receipt-prices strong,
+  .order-report-context h4,
+  .order-report-customer-context h4,
+  .order-report-context > ul li,
+  .order-report-context dd,
+  .order-report-customer-context dd,
+  .admin-back,
+  .admin-title h1,
+  .admin-form-section h3,
+  .admin-panel-heading h2,
+  .admin-product-select strong,
+  .admin-tabs button.active,
+  .oa-summary-item strong,
+  .oa-queue-heading h2,
+  .oa-empty-detail h2,
+  .oa-order-row-top strong,
+  .oa-detail-heading h2,
+  .oa-section h3,
+  .oa-items-table tfoot th,
+  .oa-items-table tfoot td,
+  .oa-confirm-panel h4,
+  .as-heading h2,
+  .as-role-field > span b
+) {
+  color: var(--foreground);
+}
+
+html.dark :is(.section-subtitle, .muted, .empty-state p, .hero-description, .hero-note, .hero-note-line) {
+  color: #afbfbd;
+}
+
+html.dark .hero-note-line {
+  background: #607875;
+}
+
+html.dark .section-heading h2,
+html.dark .services-intro h2,
+html.dark .travel-heading h2,
+html.dark .shipping-copy > h2,
+html.dark .order-tracking-heading h2 {
+  color: var(--foreground);
+}
+
+html.dark .button-outline,
+html.dark .button-white {
+  color: var(--foreground);
+  background: #1a2b30;
+  border: 1px solid var(--border);
+}
+
+html.dark .button-outline:hover,
+html.dark .button-white:hover {
+  background: #22373c;
+}
+
+html.dark .button-navy:hover {
+  background: #0e7068;
+}
+
+/* Header, search, navigation, and the optional theme control. */
+html.dark .announcement {
+  background: #0a2425;
+  color: #dbe9e6;
+}
+
+html.dark .site-header {
+  background: rgb(12 24 28 / 96%);
+  border-color: var(--border);
+}
+
+html.dark .header-search,
+html.dark .admin-search,
+html.dark .oa-search {
+  color: #b2c2c0;
+  background: #15262b;
+  border-color: #30444a;
+}
+
+html.dark .header-search input,
+html.dark .admin-search input,
+html.dark .oa-search input {
+  color: var(--foreground);
+}
+
+html.dark .header-search button,
+html.dark .header-track,
+html.dark .cart-trigger,
+html.dark .header-nav {
+  color: #c5d2d0;
+}
+
+html.dark .header-nav {
+  border-color: #26383d;
+}
+
+html.dark .header-nav > span {
+  color: #9fb1ae;
+}
+
+html.dark .header-chat {
+  color: #b6e2d1;
+  background: #18352f;
+}
+
+html.dark .language-switcher {
+  background: #142329;
+  border-color: #35494d;
+}
+
+html.dark .language-switcher button {
+  color: #bdc9c8;
+}
+
+html.dark .language-switcher button.active {
+  color: #e8f0ee;
+  background: #24433e;
+}
+
+html.dark .theme-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: #e8f0ee;
+  background: #142329;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+html.dark .theme-toggle:hover {
+  border-color: #4d7770;
+  background: #1a302f;
+}
+
+html.dark .theme-toggle svg {
+  width: 17px;
+  height: 17px;
+  color: #f5a36f;
+}
+
+html.dark .theme-toggle-label {
+  line-height: 1;
+}
+
+/* Hero and trust strip: retain original product/hero imagery without filters. */
+html.dark .hero-frame {
+  background: #152528;
+}
+
+html.dark .hero-copy .eyebrow,
+html.dark .hero h1,
+html.dark .hero-services-link,
+html.dark .trust-item strong {
+  color: var(--foreground);
+}
+
+html.dark .hero-visual::before {
+  background: linear-gradient(90deg, #152528 0%, transparent 30%, transparent 100%);
+}
+
+html.dark .hero-image-card {
+  color: var(--foreground);
+  background: rgb(17 32 37 / 94%);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+}
+
+html.dark .hero-image-card small,
+html.dark .trust-item p {
+  color: #a9bcba;
+}
+
+html.dark .hero-image-card strong {
+  color: #e5efed;
+}
+
+html.dark .trust-band,
+html.dark .trust-item {
+  border-color: var(--border);
+}
+
+/* Catalog cards, wholesale tiers, quantities, and product detail. */
+html.dark .collection-label,
+html.dark .catalog-count,
+html.dark .product-category,
+html.dark .product-price small,
+html.dark .tier,
+html.dark .tier small,
+html.dark .tier strong,
+html.dark .card-quantity > span {
+  color: #a6b5b5;
+}
+
+html.dark .catalog-toolbar,
+html.dark .price-tiers,
+html.dark .tier,
+html.dark .shipment-details,
+html.dark .tracking-bottom {
+  border-color: var(--border);
+}
+
+html.dark .category-tabs button {
+  color: #b5c3c1;
+}
+
+html.dark .category-tabs button:hover:not(.active) {
+  background: #1a2b30;
+}
+
+html.dark .category-tabs button.active {
+  background: #0b5d57;
+  color: #fff;
+}
+
+html.dark .product-card,
+html.dark .package-card,
+html.dark .package-finder,
+html.dark .package-finder-option,
+html.dark .package-finder-result,
+html.dark .estimator-card,
+html.dark .tracking-panel,
+html.dark .order-tracking-panel {
+  color: var(--foreground);
+  background-color: var(--card);
+  border-color: var(--border);
+}
+
+html.dark .product-card:hover {
+  box-shadow: 0 12px 30px rgb(0 0 0 / 30%);
+}
+
+html.dark .product-image {
+  background: #1a292d;
+}
+
+html.dark .product-badge,
+html.dark .view-detail-icon {
+  color: #e5efed;
+  background: rgb(18 34 39 / 94%);
+}
+
+html.dark .product-badge.new {
+  color: #ffc09a;
+  background: #4a2e22;
+}
+
+html.dark .product-category i {
+  border-color: #18292d;
+  outline-color: #66807d;
+}
+
+html.dark .tier.active {
+  color: #ffc09a;
+  background: #3b2a22;
+}
+
+html.dark .tier.active strong {
+  color: #ffb17c;
+}
+
+html.dark .tier.active small {
+  color: #dba17d;
+}
+
+html.dark .quantity-selector,
+html.dark .unit-input,
+html.dark .tracking-input,
+html.dark .order-lookup-input {
+  color: #b7c6c4;
+  background: #101e23;
+  border-color: #35494e;
+}
+
+html.dark .quantity-selector input,
+html.dark .unit-input input,
+html.dark .tracking-input input,
+html.dark .order-lookup-input input {
+  color: var(--foreground);
+}
+
+html.dark .quantity-selector button:hover {
+  background: #213439;
+}
+
+html.dark .button-product,
+html.dark .button-package,
+html.dark .package-icon,
+html.dark .icon-tile {
+  color: #d8e9e4;
+  background: #1c3733;
+}
+
+html.dark .button-product:hover {
+  color: #fff;
+  background: #0b5d57;
+}
+
+html.dark .catalog-disclaimer,
+html.dark .package-description,
+html.dark .package-price span,
+html.dark .package-price-note,
+html.dark .package-inclusions > span,
+html.dark .package-inclusions .excluded,
+html.dark .package-finder-heading > p:last-child,
+html.dark .package-finder-option-copy small,
+html.dark .package-finder-result-description,
+html.dark .package-finder-reset {
+  color: #a7b6b5;
+}
+
+html.dark .package-inclusions,
+html.dark .price-tiers,
+html.dark .package-finder-fieldset {
+  border-color: var(--border);
+}
+
+html.dark .package-inclusions p,
+html.dark .package-finder-fieldset legend,
+html.dark .package-finder-heading h3,
+html.dark .package-finder-option,
+html.dark .package-finder-result-copy h4,
+html.dark .package-finder-result-action > strong {
+  color: var(--foreground);
+}
+
+html.dark .package-finder-option:hover {
+  background: #1a2b30;
+}
+
+html.dark .package-finder-option.selected {
+  border-color: #c96c37;
+  background: #35271f;
+}
+
+html.dark .package-finder-option-icon {
+  color: #c7d8d4;
+  background: #213238;
+}
+
+html.dark .package-finder-option.selected .package-finder-option-icon {
+  color: #ffb27e;
+  background: #4a3023;
+}
+
+html.dark .package-finder-result {
+  border-color: #704b34;
+}
+
+html.dark .package-finder-reason {
+  color: #c4cfcc;
+}
+
+/* Sourcing, services, travel, shipping estimator, and tracking. */
+html.dark .sourcing-section,
+html.dark .marketmate-travel {
+  background: #101f22;
+  border-color: #2a3e3e;
+}
+
+html.dark .service-entry {
+  border-color: #304640;
+  background: #142522;
+}
+
+html.dark .service-entry:hover {
+  border-color: #54857a;
+}
+
+html.dark .service-entry-icon,
+html.dark .future-status,
+html.dark .future-notice {
+  color: #cbe2d9;
+  background: #1b342f;
+  border-color: #36544b;
+}
+
+html.dark .service-entry small,
+html.dark .service-entry p,
+html.dark .services-intro > p:last-child,
+html.dark .travel-heading .section-subtitle,
+html.dark .future-service p,
+html.dark .future-notice,
+html.dark .future-service-top span {
+  color: #adbfba;
+}
+
+html.dark .service-entry h3,
+html.dark .travel-heading .eyebrow,
+html.dark .future-service-top,
+html.dark .future-service h3 {
+  color: var(--foreground);
+}
+
+html.dark .future-service {
+  border-color: #37504b;
+}
+
+html.dark .shipping-copy,
+html.dark .route-art {
+  color: var(--foreground);
+}
+
+html.dark .route-country {
+  color: #ffb27e;
+  background: #39281e;
+  border-color: #70472e;
+}
+
+html.dark .route-country.laos {
+  color: #cbded9;
+  background: #1d3039;
+  border-color: #364d55;
+}
+
+html.dark .route-dash {
+  border-color: #58706f;
+}
+
+html.dark .base-rate,
+html.dark .tracking-section {
+  border-color: var(--border);
+}
+
+html.dark .base-rate .eyebrow,
+html.dark .shipping-exchange,
+html.dark .estimator-note,
+html.dark .estimator-settlement,
+html.dark .field-label,
+html.dark .unit-input span {
+  color: #a7b7b5;
+}
+
+html.dark .currency-badge {
+  color: #ffc092;
+  background: #39291f;
+}
+
+html.dark .segmented,
+html.dark .estimate-result,
+html.dark .tracking-search-area {
+  background: #17282d;
+}
+
+html.dark .segmented button {
+  color: #aebdbc;
+}
+
+html.dark .segmented button.active {
+  color: var(--foreground);
+  background: #263b40;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+}
+
+html.dark .estimate-result > span,
+html.dark .estimate-result small,
+html.dark .tracking-route,
+html.dark .sample-codes,
+html.dark .tracking-demo,
+html.dark .tracking-state,
+html.dark .tracking-placeholder,
+html.dark .tracking-placeholder > p,
+html.dark .shipment-details small,
+html.dark .shipment-step > small,
+html.dark .shipment-step h4,
+html.dark .tracking-bottom p {
+  color: #a9b8b7;
+}
+
+html.dark .tracking-input,
+html.dark .sample-codes button {
+  background: #101e23;
+  border-color: #35494e;
+}
+
+html.dark .sample-codes button {
+  color: #bdc9c8;
+}
+
+html.dark .sample-codes button.active {
+  color: #ffc092;
+  border-color: #825338;
+  background: #39291f;
+}
+
+html.dark .tracking-placeholder > .icon-tile,
+html.dark .step-node {
+  color: #aebfbc;
+  background: #1b2d32;
+}
+
+html.dark .shipment-step:not(:last-child)::after,
+html.dark .tracking-bottom,
+html.dark .shipment-details {
+  border-color: #2b3d42;
+}
+
+html.dark .shipment-step.done h4 {
+  color: #b7d6c4;
+}
+
+html.dark .shipment-step.current .step-node {
+  background: #4b3022;
+  box-shadow: 0 0 0 4px #29231f;
+}
+
+html.dark .shipment-step.done .step-node {
+  color: #b8e3c8;
+  background: #1c3a2d;
+}
+
+html.dark .empty-state {
+  color: var(--foreground);
+  border-color: #3c5154;
+}
+
+html.dark .closing-banner {
+  background: #0b403d;
+}
+
+/* Footer, mobile navigation, and floating contact action. */
+html.dark .site-footer {
+  background: #0e1b20;
+  border-color: var(--border);
+}
+
+html.dark .site-footer h4 {
+  color: #e1ebe8;
+}
+
+html.dark .footer-brand > p,
+html.dark .footer-links a,
+html.dark .footer-contact p,
+html.dark .footer-bottom {
+  color: #a8b7b6;
+}
+
+html.dark .footer-bottom {
+  border-color: var(--border);
+}
+
+html.dark .mobile-bottom-nav {
+  color: #d2dfdc;
+  background: rgb(12 25 29 / 97%);
+  border-color: #2d4146;
+  box-shadow: 0 -3px 14px rgb(0 0 0 / 24%);
+}
+
+html.dark .mobile-bottom-nav a,
+html.dark .mobile-bottom-nav button {
+  color: #b6c5c3;
+}
+
+html.dark .mobile-bottom-nav a:first-child {
+  color: #f47735;
+}
+
+/* Product/contact dialogs, cart drawer, checkout, payment report, and receipt. */
+html.dark .dialog-content {
+  color: var(--foreground);
+  background: #132228;
+  border: 1px solid #2d4146;
+  box-shadow: 0 22px 80px rgb(0 0 0 / 58%);
+}
+
+html.dark .dialog-overlay {
+  background: rgb(2 9 12 / 76%);
+}
+
+html.dark .dialog-heading .icon-button,
+html.dark .remove-button {
+  color: #adbcba;
+}
+
+html.dark .dialog-description,
+html.dark .cart-item-info > p,
+html.dark .cart-summary > p,
+html.dark .cart-continue,
+html.dark .empty-cart p,
+html.dark .detail-description,
+html.dark .detail-quantity label,
+html.dark .order-preview-note,
+html.dark .order-lookup-hint,
+html.dark .order-report-heading p,
+html.dark .order-block-heading p,
+html.dark .order-item-list li small,
+html.dark .order-summary-shipping,
+html.dark .order-reference-label,
+html.dark .order-private-reference span,
+html.dark .order-status-card > span,
+html.dark .order-summary-block dt,
+html.dark .order-event-list time,
+html.dark .order-empty-events,
+html.dark .order-share-hint,
+html.dark .order-report-context > ul small,
+html.dark .order-report-context dt,
+html.dark .order-report-customer-context dt {
+  color: #a8b8b7;
+}
+
+html.dark .cart-item-info > p > span {
+  color: #ffa978;
+}
+
+html.dark .empty-cart > span,
+html.dark .mini-brand-mark {
+  color: #ffac77;
+  background: #392a22;
+}
+
+html.dark .availability-badge {
+  color: #90d0a4;
+}
+
+html.dark .demo-whatsapp,
+html.dark .api-notice {
+  color: #ffc18d;
+  background: #34271e;
+  border-color: #62442d;
+}
+
+html.dark .order-message,
+html.dark .order-field input,
+html.dark .order-field textarea,
+html.dark .order-share-summary textarea,
+html.dark .order-slip-field input[type="file"],
+html.dark .admin-field input:not([type="color"]),
+html.dark .admin-field textarea,
+html.dark .admin-field select,
+html.dark .admin-field input.admin-color,
+html.dark .oa-filters select {
+  color: var(--foreground);
+  background: #101e23;
+  border-color: #35494e;
+}
+
+html.dark .order-field,
+html.dark .order-slip-field > label {
+  color: #d0dcda;
+}
+
+html.dark .order-field input:read-only,
+html.dark .order-field textarea:read-only {
+  color: #b4c2c0;
+  background: #17272c;
+}
+
+html.dark .order-checkout-summary,
+html.dark .order-receipt .order-summary-block,
+html.dark .order-report-context,
+html.dark .order-report-customer-context,
+html.dark .order-context-note,
+html.dark .order-report-form,
+html.dark .order-status-card,
+html.dark .order-fulfillment-timeline li,
+html.dark .order-events > li {
+  color: var(--foreground);
+  background: #17272c;
+  border-color: #304348;
+}
+
+html.dark .order-status-pill {
+  color: #f1d49b;
+  background: #44371f;
+}
+
+html.dark .order-status-pill.is-verified,
+html.dark .order-status-pill.is-delivered,
+html.dark .order-status-notice.is-verified {
+  color: #b9e5ca;
+  background: #1d3a2e;
+}
+
+html.dark .order-status-pill.is-rejected,
+html.dark .order-error {
+  color: #ffc1b8;
+  background: #442724;
+  border-color: #70403a;
+}
+
+html.dark .order-status-pill.is-reported,
+html.dark .order-status-notice,
+html.dark .order-notice,
+html.dark .order-retry-note,
+html.dark .order-receipt-status,
+html.dark .order-privacy-warning,
+html.dark .order-save-reminder {
+  color: #f0d69d;
+  background: #382f20;
+  border-color: #5d4c2f;
+}
+
+html.dark .order-status-pill.is-fulfillment {
+  color: #c8d9ee;
+  background: #243449;
+}
+
+html.dark .order-receipt-icon {
+  color: #a8dfbc;
+  background: #1d3a2e;
+}
+
+html.dark .order-reference-value,
+html.dark .order-auto-filled-notice,
+html.dark .order-report-disabled {
+  color: #c2cecc;
+  background: #17272c;
+  border-color: #34484d;
+}
+
+html.dark .order-save-reminder {
+  display: flex;
+}
+
+html.dark .order-checkout-footer,
+html.dark .order-summary-total,
+html.dark .order-summary-shipping,
+html.dark .order-summary-block,
+html.dark .order-fulfillment-block,
+html.dark .order-history-block,
+html.dark .order-report-section,
+html.dark .order-summary-block dl > div,
+html.dark .order-report-context dl > div,
+html.dark .order-report-customer-context dl > div,
+html.dark .order-report-context > ul,
+html.dark .order-receipt-items,
+html.dark .order-event-list li:not(:last-child) .order-event-dot::after {
+  border-color: #304247;
+}
+
+html.dark .order-tracking-section {
+  background: linear-gradient(180deg, #101f24 0%, #0b1519 220px);
+}
+
+html.dark .order-tracking-heading > p:last-child,
+html.dark .order-tracking-placeholder,
+html.dark .order-tracking-state,
+html.dark .order-report-form .order-report-warning,
+html.dark .order-report-auto-fill-hint,
+html.dark .order-context-note,
+html.dark .order-auto-filled-notice {
+  color: #b0bfbd;
+}
+
+html.dark .order-tracking-result {
+  border-color: #304247;
+}
+
+html.dark .order-step-node {
+  color: #b4c2c0;
+  background: #28383c;
+}
+
+html.dark .order-fulfillment-timeline li.is-current {
+  border-color: #80573c;
+  background: #30271f;
+}
+
+html.dark .order-report-context > ul li,
+html.dark .order-report-context dd,
+html.dark .order-report-customer-context dd,
+html.dark .order-items-table,
+html.dark .order-summary-block dd {
+  color: #e0e9e7;
+}
+
+html.dark .order-slip-preview img {
+  background: #101e23;
+  border-color: #35494e;
+}
+
+/* Admin panels, lists, editor forms, order tables, statuses, and staff cards. */
+html.dark .admin-app {
+  color: var(--foreground);
+  background: #0b1519;
+}
+
+html.dark .admin-header,
+html.dark .admin-panel,
+html.dark .admin-save-bar,
+html.dark .oa-summary-item,
+html.dark .oa-order-row,
+html.dark .as-account {
+  color: var(--foreground);
+  background: #122126;
+  border-color: var(--border);
+}
+
+html.dark .admin-notice {
+  color: #c9d9ee;
+  background: #1c2a3a;
+  border-color: #34475c;
+}
+
+html.dark .admin-title > p:last-child,
+html.dark .admin-access p,
+html.dark .admin-help,
+html.dark .admin-product-select small,
+html.dark .admin-list-message,
+html.dark .admin-save-bar > small,
+html.dark .admin-delete-confirm p,
+html.dark .oa-summary-item span,
+html.dark .oa-summary-note,
+html.dark .oa-queue-heading small,
+html.dark .oa-message,
+html.dark .oa-order-row-top small,
+html.dark .oa-order-row-bottom span,
+html.dark .oa-pagination > span,
+html.dark .oa-detail-time,
+html.dark .oa-empty-detail p,
+html.dark .oa-inline-note,
+html.dark .oa-info-grid dt,
+html.dark .oa-events dt,
+html.dark .oa-event-heading time,
+html.dark .oa-updated,
+html.dark .as-heading .eyebrow,
+html.dark .as-instruction,
+html.dark .as-account-identity span,
+html.dark .as-account-identity small {
+  color: #aab8b7;
+}
+
+html.dark .admin-list-heading small,
+html.dark .admin-list-photo,
+html.dark .admin-visibility,
+html.dark .oa-search,
+html.dark .oa-filters select,
+html.dark .as-instruction {
+  background: #192a2f;
+}
+
+html.dark .admin-list-item,
+html.dark .admin-photo-preview,
+html.dark .admin-language-tabs button,
+html.dark .admin-field input:not([type="color"]),
+html.dark .admin-field textarea,
+html.dark .admin-field select,
+html.dark .admin-field input.admin-color,
+html.dark .oa-order-row,
+html.dark .oa-filters select,
+html.dark .oa-events > li,
+html.dark .oa-items-table th,
+html.dark .oa-items-table td {
+  border-color: #304348;
+}
+
+html.dark .admin-list-item.selected,
+html.dark .oa-order-row:hover,
+html.dark .oa-order-row.selected,
+html.dark .oa-summary-emphasis,
+html.dark .oa-confirm-panel {
+  background: #30261f;
+  border-color: #81583d;
+}
+
+html.dark .admin-status,
+html.dark .oa-state {
+  color: #c1cbca;
+  background: #273539;
+}
+
+html.dark .admin-status.visible,
+html.dark .oa-payment-verified {
+  color: #b9e4c9;
+  background: #1d3a2d;
+}
+
+html.dark .oa-payment-reported {
+  color: #f2d393;
+  background: #42351f;
+}
+
+html.dark .oa-payment-rejected,
+html.dark .admin-error,
+html.dark .admin-danger {
+  color: #ffd0c9;
+  background: #472925;
+  border-color: #75423b;
+}
+
+html.dark .admin-sample-hint {
+  color: #f1c699;
+  background: #372a20;
+}
+
+html.dark .admin-language-tabs button.active {
+  color: #e1eaf8;
+  background: #243349;
+  border-color: #536c8a;
+}
+
+html.dark .admin-options .admin-visibility {
+  color: var(--foreground);
+}
+
+html.dark .admin-visibility small,
+html.dark .admin-delete-button {
+  color: #b0bfbd;
+}
+
+html.dark .admin-panel-heading,
+html.dark .admin-form-section,
+html.dark .admin-tabs,
+html.dark .oa-detail-heading,
+html.dark .oa-section,
+html.dark .oa-pagination,
+html.dark .as-heading {
+  border-color: var(--border);
+}
+
+html.dark .admin-tabs button {
+  color: #b7c5c3;
+}
+
+html.dark .admin-tabs button.active {
+  color: #e8f0ee;
+}
+
+html.dark .oa-order-row-bottom b,
+html.dark .oa-info-grid dd,
+html.dark .oa-events dd,
+html.dark .oa-items-table tbody td:first-child,
+html.dark .oa-current-state,
+html.dark .oa-current-state b,
+html.dark .oa-event-heading strong,
+html.dark .as-account-identity strong {
+  color: #dce6e4;
+}
+
+html.dark .oa-items-table thead th {
+  color: #b1c0be;
+}
+
+html.dark .oa-current-state b {
+  color: #edf2f0;
+}
+
+html.dark .oa-confirm-panel > p {
+  color: #c0cdca;
+}
+
+/* Unstyled static-demo notice/help markup is also readable in dark mode. */
+html.dark .static-demo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 18px;
+  color: #dce9e6;
+  background: #15272c;
+  border-bottom: 1px solid #304449;
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+html.dark .static-demo-banner button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #42635e;
+  border-radius: 6px;
+  color: #f6b183;
+  background: #1a302f;
+  font-weight: 650;
+}
+
+html.dark .static-admin-help {
+  color: #d7e2df;
+}
+
+html.dark .static-admin-help p {
+  margin: 0 0 14px;
+  color: #b9c8c5;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+html.dark .static-admin-help .button {
+  margin-top: 4px;
+}
+
+/* The launch splash is inline-styled in client/index.html; these scoped rules
+   deliberately outrank its class-based rules while leaving the logo image intact. */
+html.dark #marketmate-launch-splash {
+  color: #e8f0ee;
+  background: radial-gradient(ellipse at center, #142428 0%, #0b1519 72%);
+}
+
+html.dark #marketmate-launch-splash .marketmate-launch-content {
+  background: linear-gradient(145deg, #172a2b 0%, #101d21 100%);
+  border-color: #29413f;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 38%), inset 0 1px 0 rgb(255 255 255 / 5%);
+}
+
+html.dark #marketmate-launch-splash .marketmate-launch-wordmark {
+  color: #e8f0ee;
+}
+
+html.dark #marketmate-launch-splash .marketmate-launch-region {
+  color: #a9c1b9;
+}
+
+html.dark #marketmate-launch-splash .marketmate-launch-progress {
+  background: #ffffff20;
+}
+
+@media (max-width: 650px) {
+  html.dark .hero-visual::before {
+    background: linear-gradient(180deg, #152528 0%, transparent 30%);
+  }
+
+  .theme-toggle {
+    gap: 0;
+    width: 44px;
+    padding-inline: 0;
+  }
+
+  .theme-toggle-label {
+    display: none;
+  }
+}

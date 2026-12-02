@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { useAuth } from "../_core/hooks/useAuth";
 import { startLogin } from "../const";
 import { Brand, LanguageSwitcher, Modal } from "../components/ShopUI";
+import ThemeToggle from "../components/ThemeToggle";
 import { useLanguage } from "../contexts/LanguageContext";
 import { adminApi, AdminApiError, type AdminProduct } from "../lib/adminApi";
 import { adminText, type AdminKey } from "../lib/adminText";
@@ -134,6 +135,7 @@ export default function Admin() {
           </a>
           <div>
             <LanguageSwitcher />
+            <ThemeToggle />
             <a
               className="admin-back"
               href="/"

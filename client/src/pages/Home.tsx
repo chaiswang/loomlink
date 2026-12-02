@@ -31,6 +31,7 @@ import {
   QuantitySelector,
   SectionHeading,
 } from "../components/ShopUI";
+import ThemeToggle from "../components/ThemeToggle";
 import Catalog from "../components/Catalog";
 import PackageFinder from "../components/PackageFinder";
 import { Shipping } from "../components/ShippingTracking";
@@ -56,7 +57,7 @@ import {
   type CartItem,
   type ServicePackage,
 } from "@shared/shop";
-import { orderMessage, bookingMessage } from "@shared/messages";
+import { bookingMessage, orderMessage } from "@shared/messages";
 import { orderText } from "@shared/orderText";
 import type { CustomerOrderContext } from "../lib/orderApi";
 
@@ -259,6 +260,7 @@ export default function Home({
           </form>
           <div className="header-actions">
             <LanguageSwitcher />
+            <ThemeToggle />
             <button
               className="header-track"
               onClick={() =>

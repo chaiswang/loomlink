@@ -8,6 +8,7 @@ import "./lib/pwaLaunchSplash";
 import App from "./App";
 import { startLogin } from "./const";
 import "./index.css";
+import "./dark-mode.css";
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener(

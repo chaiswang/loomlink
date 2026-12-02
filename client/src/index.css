@@ -3416,6 +3416,17 @@ html[lang="th"] .hero h1 {
   .header-actions {
     gap: 4px;
   }
+  .header-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .header-main .header-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-end;
+  }
+  .header-main .header-search {
+    grid-row: 3;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   html {

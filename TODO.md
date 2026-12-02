@@ -233,3 +233,10 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [x] จัดทำ checklist หลัง cPanel Deploy ครอบคลุมตรวจ URL/HTTP/MIME ของหน้า, manifest, iOS touch icon, service worker และไอคอนใน `/brand/`; วิธีติดตั้งและตรวจผลบน iPhone/Safari กับ Android/Chrome; ทดสอบ offline อย่างปลอดภัยและไม่สร้างธุรกรรมจริง
 
 ไฟล์: `docs/pwa-mobile-test-checklist.md`. อ้างอิง Apple Support, Google Chrome Help, Chrome Developers และ web.dev. แสดงผลตรวจล่าสุดของ marketmate.la ก่อน deploy ว่าหน้าเป็น HTML demo และ manifest/service worker/icon ยังตอบ 404 เพื่อให้ผู้ใช้หยุดที่ server checks จนกว่า cPanel จะเสิร์ฟ build ใหม่ได้.
+
+## Dark mode พร้อมปุ่มเปิด/ปิด — 2 ธันวาคม 2026
+
+- [x] เพิ่มปุ่มสลับโหมดมืด/โหมดสว่างที่เห็นและกดง่ายทั้งมือถือและเดสก์ท็อปในหน้าร้านและ Admin; ป้าย/คำอธิบายปุ่มรองรับลาว ไทย อังกฤษ เวียดนาม และบอกสถานะเปิด/ปิดอย่างเข้าถึงได้
+- [x] จำโหมดที่เลือกไว้ข้ามการโหลดใหม่; หาก localStorage ใช้ไม่ได้ยังสลับโหมดได้โดยไม่ทำให้หน้าเว็บล่ม และเริ่มจากโหมดสว่างเมื่อยังไม่มีค่าที่เลือก
+- [x] ปรับพื้นหลัง ตัวอักษร ฟอร์ม การ์ด ตะกร้า หน้าต่าง popup และหน้า Admin ให้เข้าโหมดมืดโดยคงสีแบรนด์และรูปสินค้าเดิม; sync UI เดียวกันใน root HTML demo และ production build สำหรับ cPanel
+- [ ] ตรวจ TypeScript/unit tests/build และบันทึกโค้ดขึ้น GitHub เดิม โดยไม่ Deploy cPanel, Publish หรือแก้ฐานข้อมูล/สิทธิ์ผู้ใช้

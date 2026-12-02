@@ -2,9 +2,9 @@
 """Export the built MarketMate storefront as one demo-only static HTML file.
 
 Run after the frontend build. The output is a sample-data demo, not a live app:
-Admin, MySQL, orders, and transfer-slip writes are unavailable. An explicit
-asset origin is required only to embed current /manus-storage/ sample images;
-this tool never guesses or persists that origin.
+Admin, MySQL, orders, and transfer-slip writes are unavailable. Sample images
+come from an explicit asset origin, or may be reused from a verified existing
+standalone demo; this tool never guesses or persists an asset origin.
 """
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ LOCAL_BRAND_RE = re.compile(
     r"(?P<quote>['\"])(?P<path>/brand/[A-Za-z0-9._/-]+\.(?:webp|png|jpe?g|avif|svg))(?P=quote)",
     re.I,
 )
+IMAGE_DATA_RE = re.compile(r"data:image/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=]+")
 
 
 def load_mobile_exporter():
@@ -76,7 +77,43 @@ def local_data_url(path: str, raw: bytes, exporter) -> str:
     return f"data:{mime};base64," + base64.b64encode(raw).decode("ascii")
 
 
-def replace_embedded_assets(js: str, asset_origin: str | None, exporter) -> tuple[str, int, int]:
+def cached_demo_assets(remote_paths: list[str], exporter) -> dict[str, str]:
+    previous_path = ROOT / "index.html"
+    if not previous_path.is_file():
+        raise RuntimeError("Cannot reuse images: the existing root index.html demo is missing")
+    previous_html = previous_path.read_text(encoding="utf-8")
+    if (
+        "MarketMate standalone storefront DEMO" not in previous_html
+        or "STATIC_DEMO_NO_BACKEND" not in previous_html
+    ):
+        raise RuntimeError("Refusing to reuse images from a file that is not the existing demo export")
+
+    image_data = IMAGE_DATA_RE.findall(previous_html)
+    brand_path = "brand/marketmate-mark.webp"
+    brand_candidates = (DIST / brand_path, ROOT / "client" / "public" / brand_path)
+    brand_source = next((candidate for candidate in brand_candidates if candidate.is_file()), None)
+    if brand_source is None:
+        raise RuntimeError("Cannot verify the current MarketMate brand image for demo cache reuse")
+    brand_data = exporter.image_data_url(brand_source.read_bytes())[0]
+    if image_data.count(brand_data) != 1:
+        raise RuntimeError("The existing demo does not contain exactly one matching current brand image")
+    image_data.remove(brand_data)
+    if len(image_data) != len(remote_paths):
+        raise RuntimeError(
+            f"The existing demo contains {len(image_data)} reusable product/hero images, "
+            f"but the new bundle needs {len(remote_paths)}; use --asset-origin instead."
+        )
+    # The existing exporter replaced the authoritative, unique source paths in
+    # first-occurrence order. The bundled shop data order is unchanged here.
+    return dict(zip(remote_paths, image_data, strict=True))
+
+
+def replace_embedded_assets(
+    js: str,
+    asset_origin: str | None,
+    exporter,
+    cached_assets: dict[str, str] | None = None,
+) -> tuple[str, int, int]:
     remote_paths = list(dict.fromkeys(match.group("path") for match in REMOTE_ASSET_RE.finditer(js)))
     local_paths = list(dict.fromkeys(match.group("path") for match in LOCAL_BRAND_RE.finditer(js)))
     replacements: dict[str, str] = {}
@@ -100,9 +137,12 @@ def replace_embedded_assets(js: str, asset_origin: str | None, exporter) -> tupl
             continue
         origin = asset_origin
         if origin is None:
-            raise RuntimeError(f"Missing asset origin for {asset_path}")
-        raw = exporter.request_bytes(origin + asset_path)
-        replacements[asset_path] = exporter.image_data_url(raw)[0]
+            if cached_assets is None or asset_path not in cached_assets:
+                raise RuntimeError(f"Missing asset origin or verified cached image for {asset_path}")
+            replacements[asset_path] = cached_assets[asset_path]
+        else:
+            raw = exporter.request_bytes(origin + asset_path)
+            replacements[asset_path] = exporter.image_data_url(raw)[0]
 
     for asset_path, data_url in replacements.items():
         if asset_path not in js:
@@ -140,7 +180,11 @@ def safe_inline(value: str, closing_tag: str) -> str:
     return re.sub(rf"</{closing_tag}", rf"<\\/{closing_tag}", value, flags=re.I)
 
 
-def build_snapshot(output: Path, asset_origin: str | None) -> dict[str, object]:
+def build_snapshot(
+    output: Path,
+    asset_origin: str | None,
+    reuse_existing_demo_assets: bool = False,
+) -> dict[str, object]:
     built_html_path = DIST / "index.html"
     if not built_html_path.is_file():
         raise FileNotFoundError(
@@ -149,6 +193,11 @@ def build_snapshot(output: Path, asset_origin: str | None) -> dict[str, object]:
 
     exporter = load_mobile_exporter()
     source_html = built_html_path.read_text(encoding="utf-8")
+    theme_init = re.search(
+        r"<script\b[^>]*\bdata-marketmate-theme-init(?:\s|>)[\s\S]*?</script\s*>",
+        source_html,
+        re.I,
+    )
     js_path = None
     css_path = None
     # Read the normal built CSS and HTML metadata while using the Home-only static
@@ -162,8 +211,16 @@ def build_snapshot(output: Path, asset_origin: str | None) -> dict[str, object]:
         js = bundle_path.read_text(encoding="utf-8")
 
         remote_paths = list(dict.fromkeys(match.group("path") for match in REMOTE_ASSET_RE.finditer(js)))
-        origin = normalize_asset_origin(asset_origin, bool(remote_paths))
-        js, remote_count, local_count = replace_embedded_assets(js, origin, exporter)
+        origin = normalize_asset_origin(asset_origin, False)
+        cached_assets = None
+        if remote_paths and origin is None:
+            if not reuse_existing_demo_assets:
+                raise ValueError(
+                    "Built demo references /manus-storage/ assets. Supply --asset-origin "
+                    "or explicitly use --reuse-existing-demo-assets to reuse the verified root demo."
+                )
+            cached_assets = cached_demo_assets(remote_paths, exporter)
+        js, remote_count, local_count = replace_embedded_assets(js, origin, exporter, cached_assets)
 
     css, font_count, font_manifest = exporter.inline_fonts(css)
     css += "\n" + STATIC_CSS
@@ -210,6 +267,25 @@ def build_snapshot(output: Path, asset_origin: str | None) -> dict[str, object]:
     if not re.search(r"</head\s*>", snapshot, re.I):
         raise RuntimeError("Could not find closing head in built HTML")
     snapshot = re.sub(r"</head\s*>", lambda _: css_tag + "\n</head>", snapshot, count=1, flags=re.I)
+    if theme_init:
+        # Preserve just the storage-safe theme bootstrap, before any page styles.
+        theme_color_meta = re.search(
+            r"<meta\b(?=[^>]*\bname\s*=\s*(['\"])theme-color\1)[^>]*>",
+            snapshot,
+            re.I,
+        )
+        insertion = theme_color_meta.end() if theme_color_meta else None
+        if insertion is None:
+            charset = re.search(r"<meta\b[^>]*charset[^>]*>", snapshot, re.I)
+            insertion = charset.end() if charset else snapshot.lower().find("</head>")
+        if insertion < 0:
+            raise RuntimeError("Could not find a safe head insertion point for theme bootstrap")
+        snapshot = (
+            snapshot[:insertion]
+            + "\n"
+            + theme_init.group(0)
+            + snapshot[insertion:]
+        )
     scripts = "<script>\n" + safe_inline(js, "script") + "\n</script>"
     if not re.search(r"</body\s*>", snapshot, re.I):
         raise RuntimeError("Could not find closing body in built HTML")
@@ -249,12 +325,17 @@ def main() -> int:
         "--asset-origin",
         help="Explicit HTTP(S) origin serving /manus-storage/ sample assets; never written to output",
     )
+    parser.add_argument(
+        "--reuse-existing-demo-assets",
+        action="store_true",
+        help="Reuse images from the existing verified root index.html demo when no asset origin is supplied",
+    )
     parser.add_argument("--output", type=Path, default=ROOT / "index.html")
     args = parser.parse_args()
     output = args.output.expanduser()
     if not output.is_absolute():
         output = (ROOT / output).resolve()
-    result = build_snapshot(output, args.asset_origin)
+    result = build_snapshot(output, args.asset_origin, args.reuse_existing_demo_assets)
     print(json.dumps(result, ensure_ascii=False))
     return 0
 
