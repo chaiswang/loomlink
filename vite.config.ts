@@ -188,6 +188,15 @@ export default defineConfig({
   },
   server: {
     host: true,
+    watch: {
+      followSymlinks: false,
+      // Plugins may register relative globs that resolve outside the project.
+      // Never walk system directories or symlink loops during development.
+      ignored: (filePath: string) =>
+        path.isAbsolute(filePath) &&
+        filePath !== PROJECT_ROOT &&
+        !filePath.startsWith(`${PROJECT_ROOT}${path.sep}`),
+    },
     allowedHosts: [
       ".manuspre.computer",
       ".manus.computer",
