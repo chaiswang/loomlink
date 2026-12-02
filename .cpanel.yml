@@ -1,7 +1,7 @@
 ---
-# Preparation only. Do not activate production until the owner authorizes it.
-# Never copy the repository/source/.env into public_html.
-# See docs/cpanel-deployment.md for private app root and Passenger setup.
 deployment:
   tasks:
-    - /bin/echo 'MarketMate preparation only - no files copied, no build, no restart, no deployment.'
+    # cPanel Git reads this file from the repository root, not the Node.js Application Root.
+    # This repository already contains the app in production/; restart the existing Passenger app only.
+    - /bin/mkdir -p "$HOME/repositories/loomlink/production/tmp"
+    - /usr/bin/touch "$HOME/repositories/loomlink/production/tmp/restart.txt"
