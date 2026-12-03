@@ -1,4 +1,3 @@
-import { COOKIE_NAME } from "@shared/const";
 import type { Language } from "@shared/i18n";
 import type {
   AccountRole,
@@ -9,6 +8,7 @@ import type {
   StaffAccount,
 } from "@shared/orders";
 import type { Category } from "@shared/shop";
+import { APP_SESSION_COOKIE, appPath } from "./appPath";
 
 export type AdminProduct = {
   id: string;
@@ -67,7 +67,7 @@ function adminRequestHeaders(init: RequestInit = {}) {
   if (init.method && init.method !== "GET")
     headers.set("X-LoomLink-Admin", "1");
   try {
-    const prefix = `${COOKIE_NAME}=`;
+    const prefix = `${APP_SESSION_COOKIE}=`;
     const pair = sessionStorage
       .getItem("manus-cookie")
       ?.split(";")
@@ -85,7 +85,7 @@ export async function adminApi<T>(
   init: RequestInit = {}
 ): Promise<T> {
   const headers = adminRequestHeaders(init);
-  const response = await fetch(url, {
+  const response = await fetch(appPath(url), {
     ...init,
     headers,
     credentials: "include",
@@ -124,7 +124,7 @@ export function fetchAdminOrder(id: string) {
 
 export async function fetchAdminPaymentSlip(id: string, signal?: AbortSignal) {
   const response = await fetch(
-    `/api/admin/orders/${encodeURIComponent(id)}/payment-slip`,
+    appPath(`/api/admin/orders/${encodeURIComponent(id)}/payment-slip`),
     {
       headers: adminRequestHeaders(),
       cache: "no-store",

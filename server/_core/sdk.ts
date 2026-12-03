@@ -3,6 +3,7 @@ import {
   COOKIE_NAME,
   ONE_YEAR_MS,
   decodeOAuthState,
+  scopedCookieName,
 } from "@shared/const";
 import { ForbiddenError } from "@shared/_core/errors";
 import axios, { type AxiosInstance } from "axios";
@@ -12,6 +13,7 @@ import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
 import { ENV } from "./env";
+import { getServerBasePath } from "./basePath";
 import type {
   ExchangeTokenRequest,
   ExchangeTokenResponse,
@@ -266,7 +268,9 @@ class SDKServer {
   async authenticateRequest(req: Request): Promise<AuthenticatedUser> {
     // 1. Prefer the session cookie (regular OAuth login).
     const cookies = this.parseCookies(req.headers.cookie);
-    let sessionToken = cookies.get(COOKIE_NAME);
+    let sessionToken = cookies.get(
+      scopedCookieName(COOKIE_NAME, getServerBasePath())
+    );
     if (!sessionToken && req.path.startsWith("/api/scheduled/")) {
       const ticket = cookies.get("app_session_id");
       const identity = await this.verifySession(ticket);

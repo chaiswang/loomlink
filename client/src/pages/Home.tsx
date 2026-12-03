@@ -60,6 +60,7 @@ import {
 import { bookingMessage, orderMessage } from "@shared/messages";
 import { orderText } from "@shared/orderText";
 import type { CustomerOrderContext } from "../lib/orderApi";
+import { appPath } from "../lib/appPath";
 
 export type ContactIntent =
   | { kind: "general" }
@@ -123,7 +124,7 @@ export default function Home({
     queryKey: ["catalog"],
     retry: 1,
     queryFn: async () => {
-      const response = await fetch("/api/catalog");
+      const response = await fetch(appPath("/api/catalog"));
       if (!response.ok) throw new Error("catalog unavailable");
       return (await response.json()) as { products: Product[]; demo: boolean };
     },
@@ -333,7 +334,7 @@ export default function Home({
             </div>
             <div className="hero-visual">
               <img
-                src={HERO_IMAGE}
+                src={appPath(HERO_IMAGE)}
                 alt={t("heroSubtitle")}
                 fetchPriority="high"
                 width="960"
@@ -504,7 +505,7 @@ export default function Home({
             <a href="#shipping">{t("shipping")}</a>
             <a href="#tracking">{t("tracking")}</a>
             <a href="#travel">{t("travelNav")}</a>
-            <a href="/admin">{adminText(language, "manage")}</a>
+            <a href={appPath("/admin")}>{adminText(language, "manage")}</a>
           </div>
           <div className="footer-contact">
             <h4>{t("footerContact")}</h4>
@@ -570,7 +571,7 @@ export default function Home({
                 return (
                   <div className="cart-item" key={item.productId}>
                     <img
-                      src={product.image}
+                      src={appPath(product.image)}
                       alt={productText(product, "name", language)}
                     />
                     <div className="cart-item-info">

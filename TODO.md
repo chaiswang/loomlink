@@ -227,7 +227,6 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 
 ผลตรวจเว็บจริงก่อนแก้: เวลา 21:45 วันที่ 30 พฤศจิกายน 2026 `https://marketmate.la/manifest.json`, `/manifest.webmanifest` และไอคอน `/brand/marketmate-app-icon-192.png`, `/brand/marketmate-app-icon-512.png`, `/brand/marketmate-app-icon-maskable-512.png` ตอบ HTTP 404 ทั้งหมด. เป็นหลักฐานว่า URL เหล่านี้ยังไม่เสิร์ฟไฟล์จาก production build ไม่ได้สรุปว่าเป็นปัญหา cache อย่างเดียว. ไม่แก้ DNS/SSL/database/login/roles และไม่ migration/seed. รอบนี้ manifest และ production build ตั้งชื่อ `MarketMate` แล้ว และไอคอน 192/512/maskable ยืนยันว่า path ใต้ `/brand/` มีอยู่จริงใน source/build. TypeScript, 159 tests และ `pnpm build:cpanel` ผ่าน. ยังไม่ Deploy เพราะยังไม่มี URL หรือ session เข้าถึง cPanel ที่ดูแลโดเมนนี้; รอลิงก์ที่ถามผู้ใช้ไว้.
 
-
 ## Checklist ทดสอบ PWA บนมือถือ — 30 พฤศจิกายน 2026
 
 - [x] จัดทำ checklist หลัง cPanel Deploy ครอบคลุมตรวจ URL/HTTP/MIME ของหน้า, manifest, iOS touch icon, service worker และไอคอนใน `/brand/`; วิธีติดตั้งและตรวจผลบน iPhone/Safari กับ Android/Chrome; ทดสอบ offline อย่างปลอดภัยและไม่สร้างธุรกรรมจริง
@@ -240,3 +239,18 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [x] จำโหมดที่เลือกไว้ข้ามการโหลดใหม่; หาก localStorage ใช้ไม่ได้ยังสลับโหมดได้โดยไม่ทำให้หน้าเว็บล่ม และเริ่มจากโหมดสว่างเมื่อยังไม่มีค่าที่เลือก
 - [x] ปรับพื้นหลัง ตัวอักษร ฟอร์ม การ์ด ตะกร้า หน้าต่าง popup และหน้า Admin ให้เข้าโหมดมืดโดยคงสีแบรนด์และรูปสินค้าเดิม; sync UI เดียวกันใน root HTML demo และ production build สำหรับ cPanel
 - [x] ตรวจ TypeScript/unit tests/build และบันทึกโค้ดขึ้น GitHub เดิม โดยไม่ Deploy cPanel, Publish หรือแก้ฐานข้อมูล/สิทธิ์ผู้ใช้
+
+## ปิด blocker สำหรับ cPanel staging — 3 ธันวาคม 2026
+
+- [x] แยก cPanel staging build เป็น `production-stage/` และ base `/marketmate-stage2/`; ไม่ build ทับ `production/` และคง `.cpanel.yml` เป็น no-op
+- [x] ปรับ React routes, API calls, OAuth callback, image/storage URLs, session/state cookie names และ cookie path ให้รองรับ staging prefix โดยคง production root path และ Dark Mode/ไอคอน MarketMate
+- [x] ปรับ manifest, service worker, offline page และ asset URLs ให้ติดตั้ง PWA ได้ภายใต้ `/marketmate-stage2/`; เพิ่ม test สำหรับ root/staging scopes และแยก service-worker cache namespace ระหว่างสองแอปที่ใช้ hostname เดียวกัน
+- [x] เพิ่ม migration runner แบบ manual ใน staging package เท่านั้น; ปฏิเสธชื่อฐานข้อมูลที่ไม่มี stage/staging/test token แบบแยกส่วนหรือมี production-like token (รวม `prodbackup_stage`), ต้องยืนยันชื่อฐานข้อมูลตรงตัวผ่าน `--confirm-staging=<exact_db_name>` และตรวจ `SELECT DATABASE()`; เอกสารย้ำให้ตรวจ staging DB ว่าแยกจาก production ใน cPanel ด้วยตนเอง; ไม่มี seed, grant role, order หรือ migration ตอน startup
+- [x] ปรับ cPanel env-sync helper ให้ยอมรับ application root ที่ตรงกับ absolute/relative path staging ที่คาดไว้ โดยไม่พิมพ์ค่า secret หรือ URL
+- [x] ตรวจ local build/typecheck/tests และ isolated npm install ของ staging runtime; ตรวจ HTTP assets ผ่าน local staging start ด้วยค่า DB ปลอมที่เชื่อมต่อไม่ได้เท่านั้น
+- [ ] Login cPanel staging อีกครั้งหลัง session หมดอายุ; sync Manus environment keys โดยตรงผ่าน cPanel; restart เฉพาะ staging; ยืนยัน presence ของ keys โดยไม่เปิดเผยค่า
+- [ ] ยืนยัน OAuth callback allowlist `https://marketmate.la/marketmate-stage2/api/oauth/callback` และทดสอบ sign-in จริง โดยไม่แก้ production
+- [ ] ตรวจชื่อ/การแยกฐานข้อมูล staging และสั่ง guarded migration ใน staging เท่านั้น; ยืนยัน `/api/health` ภายใต้ staging ได้ `database: ready`; ยังไม่มี seed หรือย้ายข้อมูล production ไป staging
+- [ ] ตรวจบัญชี Admin ที่ได้รับอนุญาต, storage round-trip, `/`, `/admin`, PWA assets/HTTP MIME และ rollback บน staging ก่อนพิจารณา production; ห้าม cutover production ก่อนผ่านทั้งหมด
+
+หลักฐานใน sandbox ปัจจุบัน: `pnpm check` ผ่าน; `pnpm test` ผ่าน 25 ไฟล์/175 tests; `pnpm build` และ `pnpm build:cpanel:stage` ผ่าน; `npm ci --omit=dev` ผ่านในสำเนาแยกและโหลด `sharp`/Drizzle MySQL migrator ได้. Local HTTP ทดสอบ `/marketmate-stage2/`, `/admin`, route manifest, manifests, service worker, offline, icon และ API prefix; endpoints ที่ไม่ login ถูกปฏิเสธ 401 และ cache namespaces ของ root/staging แยกกัน. Health แสดง `database: unavailable` เนื่องจากทดสอบด้วย DATABASE_URL ปลอมที่ชี้ localhost:1 โดยตั้งใจ จึงไม่ถือเป็นผลตรวจ DB staging จริง. cPanel ยังอยู่หน้า Login; ยังไม่ sync/restart/migrate หรือทดสอบ OAuth/Storage จริง และ production ไม่ถูกเปลี่ยน.

@@ -15,6 +15,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useLanguage } from "../contexts/LanguageContext";
+import { appPath } from "../lib/appPath";
 import {
   formatNumber,
   money,
@@ -170,7 +171,7 @@ export function Tracking({
     retry: false,
     queryFn: async () => {
       const response = await fetch(
-        `/api/tracking/${encodeURIComponent(lookup)}`
+        appPath(`/api/tracking/${encodeURIComponent(lookup)}`)
       );
       if (response.status === 400 || response.status === 404) return null;
       if (!response.ok) throw new Error("tracking service unavailable");

@@ -7,6 +7,7 @@ import {
   X,
 } from "lucide-react";
 import { useLanguage } from "../contexts/LanguageContext";
+import { appPath } from "../lib/appPath";
 import { Modal, PriceTiers, QuantitySelector, SectionHeading } from "./ShopUI";
 import {
   money,
@@ -121,7 +122,7 @@ export default function Catalog({
                   onClick={() => setDetail(product)}
                 >
                   <img
-                    src={product.image}
+                    src={appPath(product.image)}
                     alt={productText(product, "name", language)}
                     loading="lazy"
                     width="480"
@@ -210,7 +211,7 @@ export default function Catalog({
           <div className="product-detail-layout">
             <img
               className="detail-image"
-              src={detail.image}
+              src={appPath(detail.image)}
               alt={productText(detail, "name", language)}
             />
             <div>

@@ -1,0 +1,19 @@
+# TEMPLATE ONLY. No real credentials are included.
+# Configure on the host after approval; never commit a populated copy.
+# All existing MANUS_* values must be obtained through an authorized supported
+# deployment path. Do not assume Manus provisions them on third-party hosting.
+NODE_ENV=production
+DATABASE_URL=
+MANUS_PROJECT_ID=
+MANUS_JWT_SECRET=
+MANUS_OAUTH_PORTAL_URL=
+MANUS_OAUTH_API_URL=
+MANUS_API_URL=
+MANUS_API_KEY=
+# Optional browser-safe values only if actually used by the application:
+MANUS_API_BROWSER_KEY=
+# Preserve original MANUS_PROJECT_ID and MANUS_JWT_SECRET for existing encrypted
+# slips. Changing either requires a separate migration/re-encryption plan.
+# PORT: leave unset for Passenger; the application defaults to 3000 internally.
+# VITE_WHATSAPP_NUMBER is a BUILD-TIME public business number, not a runtime secret.
+# Supply it when building the package after the owner provides the real number.

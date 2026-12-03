@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -83,5 +84,140 @@ describe("cPanel preparation safety", () => {
     expect(ignore.split("\n")).toContain("!production/dist/**");
     expect(ignore.split("\n")).toContain("**/node_modules");
     expect(ignore.split("\n")).toContain(".env");
+  });
+
+  it("keeps a separate stage package and explicit path-prefix configuration", () => {
+    const buildScript = fs.readFileSync(
+      path.join(root, "scripts/build-cpanel.mjs"),
+      "utf8"
+    );
+    const bootstrap = fs.readFileSync(
+      path.join(root, "deploy/cpanel/app.js"),
+      "utf8"
+    );
+    expect(buildScript).toContain('"production-stage"');
+    expect(buildScript).toContain('"/marketmate-stage2/"');
+    expect(buildScript).toContain("production/ is not modified");
+    expect(buildScript).toContain('"db:migrate:staging"');
+    expect(bootstrap).toContain('process.env.MARKETMATE_BASE_PATH ||= "/"');
+    expect(fs.readFileSync(path.join(root, ".gitignore"), "utf8")).toContain(
+      "!production-stage/dist/**"
+    );
+  });
+
+  it("ships an isolated stage artifact with matching manifest aliases and prefixed PWA assets", () => {
+    const stageRoot = path.join(root, "production-stage");
+    const publicRoot = path.join(stageRoot, "dist/public");
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(publicRoot, "manifest.json"), "utf8")
+    );
+    const alias = JSON.parse(
+      fs.readFileSync(path.join(publicRoot, "manifest.webmanifest"), "utf8")
+    );
+    const html = fs.readFileSync(path.join(publicRoot, "index.html"), "utf8");
+    const packageJson = JSON.parse(
+      fs.readFileSync(path.join(stageRoot, "package.json"), "utf8")
+    );
+    const mainBundleName = fs
+      .readdirSync(path.join(publicRoot, "assets"))
+      .find(name => /^index-.*\.js$/.test(name));
+
+    expect(alias).toEqual(manifest);
+    expect(mainBundleName).toBeTruthy();
+    expect(
+      fs.readFileSync(path.join(publicRoot, "assets", mainBundleName!), "utf8")
+    ).not.toMatch(/^[\t ]+$/m);
+    expect(manifest).toMatchObject({
+      id: "/marketmate-stage2/",
+      start_url: "/marketmate-stage2/",
+      scope: "/marketmate-stage2/",
+      display: "standalone",
+    });
+    expect(
+      manifest.icons.every((icon: { src: string }) =>
+        icon.src.startsWith("/marketmate-stage2/brand/")
+      )
+    ).toBe(true);
+    expect(html).toContain('href="/marketmate-stage2/manifest.json"');
+    expect(html).toContain('src="/marketmate-stage2/api/platform/config.js"');
+    expect(packageJson.scripts["db:migrate:staging"]).toBe(
+      "node migrate-staging.cjs"
+    );
+    expect(fs.readFileSync(path.join(stageRoot, "app.js"), "utf8")).toContain(
+      'process.env.MARKETMATE_BASE_PATH = "/marketmate-stage2";'
+    );
+    expect(fs.existsSync(path.join(stageRoot, "migrate-staging.cjs"))).toBe(
+      true
+    );
+    expect(fs.existsSync(path.join(stageRoot, "node_modules"))).toBe(false);
+  });
+
+  it("refuses production-like database tokens and requires exact staging-name confirmation without leaking URL credentials", () => {
+    const runner = path.join(root, "deploy/cpanel/migrate-staging.cjs");
+    const secret = "MIGRATION_TEST_SECRET_DO_NOT_PRINT";
+    const refused = spawnSync(process.execPath, [runner], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        DATABASE_URL: `mysql://user:${secret}@127.0.0.1/marketmate_prod`,
+      },
+    });
+    expect(refused.status).toBe(1);
+    expect(`${refused.stdout}${refused.stderr}`).toContain(
+      "must not contain a production-like token"
+    );
+    expect(`${refused.stdout}${refused.stderr}`).not.toContain(secret);
+
+    const compoundProductionName = "marketmate_prodbackup_stage2";
+    const compoundRefused = spawnSync(
+      process.execPath,
+      [runner, `--confirm-staging=${compoundProductionName}`],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          DATABASE_URL: `mysql://user:${secret}@127.0.0.1/${compoundProductionName}`,
+        },
+      }
+    );
+    expect(compoundRefused.status).toBe(1);
+    expect(`${compoundRefused.stdout}${compoundRefused.stderr}`).toContain(
+      "production-like token"
+    );
+    expect(`${compoundRefused.stdout}${compoundRefused.stderr}`).not.toContain(
+      secret
+    );
+
+    const unconfirmed = spawnSync(process.execPath, [runner], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        DATABASE_URL: `mysql://user:${secret}@127.0.0.1/marketmate_stage2`,
+      },
+    });
+    expect(unconfirmed.status).toBe(1);
+    expect(`${unconfirmed.stdout}${unconfirmed.stderr}`).toContain(
+      "--confirm-staging=<exact_database_name>"
+    );
+    expect(`${unconfirmed.stdout}${unconfirmed.stderr}`).not.toContain(secret);
+
+    const wrongConfirmation = spawnSync(
+      process.execPath,
+      [runner, "--confirm-staging=marketmate_other_stage"],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          DATABASE_URL: `mysql://user:${secret}@127.0.0.1/marketmate_stage2`,
+        },
+      }
+    );
+    expect(wrongConfirmation.status).toBe(1);
+    expect(`${wrongConfirmation.stdout}${wrongConfirmation.stderr}`).toContain(
+      "does not match DATABASE_URL"
+    );
+    expect(
+      `${wrongConfirmation.stdout}${wrongConfirmation.stderr}`
+    ).not.toContain(secret);
   });
 });

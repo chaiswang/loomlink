@@ -30,6 +30,10 @@ const splashController = readFileSync(
   fileURLToPath(new URL("./pwaLaunchSplash.ts", import.meta.url)),
   "utf8"
 );
+const appPathSource = readFileSync(
+  fileURLToPath(new URL("./appPath.ts", import.meta.url)),
+  "utf8"
+);
 const html = publicFile("../index.html");
 
 describe("MarketMate PWA safety contract", () => {
@@ -70,7 +74,9 @@ describe("MarketMate PWA safety contract", () => {
 
   it("registers the worker only in production and declares the app manifest", () => {
     expect(entry).toContain("import.meta.env.PROD");
-    expect(entry).toContain('register("/service-worker.js", { scope: "/" })');
+    expect(entry).toContain(
+      'register(appPath("service-worker.js"), { scope: APP_BASE_PATH })'
+    );
     expect(html).toContain('rel="manifest" href="/manifest.json"');
     expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"');
     expect(html).toContain(
@@ -78,6 +84,10 @@ describe("MarketMate PWA safety contract", () => {
     );
     expect(html).toContain('href="/brand/marketmate-app-icon-180.png"');
     expect(offline).toContain('src="/brand/marketmate-app-icon-192.png"');
+    expect(appPathSource).toContain("import.meta.env.BASE_URL");
+    expect(appPathSource).toContain(
+      "export const appPath = createAppPath(APP_BASE_PATH)"
+    );
   });
 
   it("shows a branded launch splash only in standalone mode until the app is ready", () => {
@@ -99,18 +109,14 @@ describe("MarketMate PWA safety contract", () => {
   });
 
   it("never caches API, auth, object-storage or dynamic navigation responses", () => {
-    for (const path of [
-      "/api/",
-      "/manus-storage/",
-      "/manus-oauth/",
-      "/__manus/",
-    ]) {
-      expect(worker).toContain(path);
-    }
+    expect(worker).toContain('relativePath.startsWith("api/")');
+    expect(worker).toContain('relativePath.startsWith("manus-storage/")');
+    expect(worker).toContain('relativePath.startsWith("manus-oauth/")');
+    expect(worker).toContain('relativePath.startsWith("__manus/")');
     expect(worker).toContain('request.method !== "GET"');
     expect(worker).toContain('request.mode === "navigate"');
     expect(worker).toContain("fetch(request).catch");
-    expect(worker).toContain('"/offline.html"');
+    expect(worker).toContain('"offline.html"');
     expect(worker).toContain("HASHED_BUNDLE_PATTERN");
     expect(worker).toContain("STATIC_MIME_TYPES");
     expect(worker).not.toContain('"/assets/"');
@@ -119,6 +125,18 @@ describe("MarketMate PWA safety contract", () => {
     expect(worker).toContain("private|no-store");
     expect(worker).not.toMatch(
       /cache\.put\(request, response\.clone\(\)\)[\s\S]*request\.mode ===/
+    );
+  });
+
+  it("keeps root and staging service-worker caches isolated on the same origin", () => {
+    expect(worker).toContain(
+      'const APP_SCOPE = new URL(".", self.location.href)'
+    );
+    expect(worker).toContain("const CACHE_ID =");
+    expect(worker).toMatch(/\|\|\s+"root"/);
+    expect(worker).toContain("marketmate-public-pwa-${CACHE_ID}-");
+    expect(worker).toContain(
+      ".filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)"
     );
   });
 });

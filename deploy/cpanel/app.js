@@ -4,6 +4,7 @@
 // Do not point Passenger at this source-template directory.
 process.chdir(__dirname);
 process.env.NODE_ENV = "production";
+process.env.MARKETMATE_BASE_PATH ||= "/";
 require("dotenv").config({
   path: require("node:path").join(__dirname, ".env"),
   quiet: true,

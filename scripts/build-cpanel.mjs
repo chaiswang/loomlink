@@ -1,19 +1,36 @@
 import { execFileSync } from "node:child_process";
-import { access, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  cp,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const output = path.join(root, "production");
+const staging = process.argv.includes("--staging");
+const appBasePath = staging ? "/marketmate-stage2/" : "/";
+const output = path.join(root, staging ? "production-stage" : "production");
 const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
 const run = (command, args, cwd = root) =>
   execFileSync(command, args, { cwd, stdio: "inherit" });
 
 console.log(
-  "Preparing the tracked-ready production/ app root only; no upload, deploy, restart, or database operation."
+  staging
+    ? `Preparing isolated staging package at ${output} with base ${appBasePath}; production/ is not modified.`
+    : "Preparing the tracked-ready production/ app root only; no upload, deploy, restart, or database operation."
 );
-run("pnpm", ["exec", "vite", "build"]);
+run("pnpm", [
+  "exec",
+  "vite",
+  "build",
+  ...(staging ? ["--base", appBasePath] : []),
+]);
 await rm(output, { recursive: true, force: true });
 await mkdir(path.join(output, "dist"), { recursive: true });
 await cp(
@@ -31,6 +48,62 @@ await rm(path.join(output, "dist", "public", "__manus__"), {
   force: true,
 });
 await rm(path.join(output, "dist", "public", ".gitkeep"), { force: true });
+
+if (staging) {
+  const publicDir = path.join(output, "dist", "public");
+  // Vite embeds RTL CSS in JS template literals with whitespace-only lines.
+  // Trim only horizontal whitespace on otherwise-empty lines; this is CSS-neutral.
+  const assetsDir = path.join(publicDir, "assets");
+  for (const name of await readdir(assetsDir)) {
+    if (!name.endsWith(".js")) continue;
+    const assetPath = path.join(assetsDir, name);
+    const asset = await readFile(assetPath, "utf8");
+    await writeFile(assetPath, asset.replace(/^[\t ]+$/gm, ""));
+  }
+
+  for (const name of ["manifest.json", "manifest.webmanifest"]) {
+    const manifest = JSON.parse(
+      await readFile(path.join(publicDir, name), "utf8")
+    );
+    manifest.id = appBasePath;
+    manifest.start_url = appBasePath;
+    manifest.scope = appBasePath;
+    manifest.icons = manifest.icons.map(icon => ({
+      ...icon,
+      src: icon.src.startsWith("/")
+        ? `${appBasePath}${icon.src.replace(/^\/+/, "")}`
+        : icon.src,
+    }));
+    await writeFile(
+      path.join(publicDir, name),
+      `${JSON.stringify(manifest, null, 2)}\n`
+    );
+  }
+
+  const indexPath = path.join(publicDir, "index.html");
+  let html = await readFile(indexPath, "utf8");
+  const prefixAttribute = (source, attribute, pathname) =>
+    source.replaceAll(
+      `${attribute}="${pathname}`,
+      `${attribute}="${appBasePath}${pathname.replace(/^\/+/, "")}`
+    );
+  html = prefixAttribute(html, "href", "/manifest.json");
+  html = prefixAttribute(html, "href", "/brand/");
+  html = prefixAttribute(html, "src", "/brand/");
+  html = prefixAttribute(html, "src", "/api/platform/config.js");
+  await writeFile(indexPath, html);
+
+  const offlinePath = path.join(publicDir, "offline.html");
+  let offline = await readFile(offlinePath, "utf8");
+  offline = prefixAttribute(offline, "src", "/brand/");
+  offline = prefixAttribute(offline, "href", "/");
+  await writeFile(offlinePath, offline);
+
+  await writeFile(
+    path.join(output, "STAGING-BASE-PATH.txt"),
+    `This package is built only for ${appBasePath}. Application URL and PWA scope must stay on this prefix. Do not use it as the production root package.\n`
+  );
+}
 
 for (const name of [
   "index.html",
@@ -101,14 +174,20 @@ const runtimeDependencies = Object.fromEntries(
   })
 );
 const runtimePackage = {
-  name: "marketmate-cpanel-runtime",
+  name: staging
+    ? "marketmate-cpanel-staging-runtime"
+    : "marketmate-cpanel-runtime",
   version: pkg.version,
   license: pkg.license,
   private: true,
   type: "commonjs",
   packageManager: undefined,
   engines: { node: ">=22.12.0" },
-  scripts: { start: "node app.js", "check:env": "node check-env.cjs" },
+  scripts: {
+    start: "node app.js",
+    "check:env": "node check-env.cjs",
+    ...(staging ? { "db:migrate:staging": "node migrate-staging.cjs" } : {}),
+  },
   dependencies: runtimeDependencies,
 };
 await writeFile(
@@ -123,6 +202,25 @@ run(
 for (const name of ["app.js", "check-env.cjs", "environment.example"]) {
   await cp(path.join(root, "deploy", "cpanel", name), path.join(output, name));
 }
+if (staging) {
+  const bootstrapPath = path.join(output, "app.js");
+  let bootstrap = await readFile(bootstrapPath, "utf8");
+  const rootDefault = 'process.env.MARKETMATE_BASE_PATH ||= "/";';
+  if (!bootstrap.includes(rootDefault))
+    throw new Error("cPanel bootstrap base-path marker is missing");
+  bootstrap = bootstrap.replace(
+    rootDefault,
+    'process.env.MARKETMATE_BASE_PATH = "/marketmate-stage2";'
+  );
+  await writeFile(bootstrapPath, bootstrap);
+  await cp(
+    path.join(root, "deploy", "cpanel", "migrate-staging.cjs"),
+    path.join(output, "migrate-staging.cjs")
+  );
+  await cp(path.join(root, "drizzle"), path.join(output, "drizzle"), {
+    recursive: true,
+  });
+}
 await cp(
   path.join(root, "docs", "cpanel-deployment.md"),
   path.join(output, "CPANEL-SETUP.md")
@@ -134,9 +232,13 @@ await writeFile(
 );
 await writeFile(
   path.join(output, "PREPARATION-ONLY.txt"),
-  "Prepared locally. NOT deployed. Requires hosting capability checks, supported OAuth/storage credentials, data migration planning, and explicit owner authorization before activation. No .env or node_modules are included.\n"
+  staging
+    ? "Staging package only. This does not change the production root. Review the app URL, credentials, OAuth redirect allowlist and target staging database before restart or schema migration. The migration runner rejects production-like database-name tokens and requires the exact database name as an explicit confirmation, but this does not prove staging isolation; independently verify the target is separate from production in cPanel first. No seed, admin grant, order or payment report is included.\n"
+    : "Prepared locally. NOT deployed. Requires hosting capability checks, supported OAuth/storage credentials, data migration planning, and explicit owner authorization before activation. No .env or node_modules are included.\n"
 );
 console.log(`cPanel Application Manager root prepared: ${output}`);
 console.log(
-  "Point Application Manager at this folder, select Node.js 22.12+, startup app.js, then enable npm dependencies on the target host. No migration, seed, role grant or deployment is included."
+  staging
+    ? `Staging only: URL path ${appBasePath}; guarded schema migration is manual; no restart, deploy, seed, admin grant or database write was performed.`
+    : "Point Application Manager at this folder, select Node.js 22.12+, startup app.js, then enable npm dependencies on the target host. No migration, seed, role grant or deployment is included."
 );

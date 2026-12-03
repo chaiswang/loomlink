@@ -7,6 +7,7 @@ import type {
 } from "@shared/orders";
 import type { Language } from "@shared/i18n";
 import { paymentStates, fulfillmentStates } from "@shared/orders";
+import { appPath } from "./appPath";
 
 export const pendingOrderStorageKey = "loomlink-pending-order";
 export const savedOrderReferenceStorageKey = "loomlink-last-order-reference";
@@ -413,7 +414,7 @@ async function orderRequest<T>(
     headers.set("Content-Type", "application/json");
     headers.set(orderMutationHeader, "1");
   }
-  const response = await fetcher(url, {
+  const response = await fetcher(appPath(url), {
     ...init,
     headers,
     credentials: "same-origin",

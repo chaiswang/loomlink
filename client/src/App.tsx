@@ -2,11 +2,12 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { lazy, Suspense, useEffect } from "react";
-import { Route, Switch } from "wouter";
+import { Route, Router as WouterRouter, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import { LanguageProvider } from "./contexts/LanguageContext";
+import { APP_BASE_PATH } from "./lib/appPath";
 const Admin = lazy(() => import("./pages/Admin"));
 
 // NOTE: About pages
@@ -25,13 +26,17 @@ function Router() {
         </div>
       }
     >
-      <Switch>
-        <Route path={"/"} component={() => <Home />} />
-        <Route path={"/admin"} component={Admin} />
-        <Route path={"/404"} component={NotFound} />
-        {/* Final fallback route */}
-        <Route component={NotFound} />
-      </Switch>
+      <WouterRouter
+        base={APP_BASE_PATH === "/" ? "" : APP_BASE_PATH.replace(/\/$/, "")}
+      >
+        <Switch>
+          <Route path={"/"} component={() => <Home />} />
+          <Route path={"/admin"} component={Admin} />
+          <Route path={"/404"} component={NotFound} />
+          {/* Final fallback route */}
+          <Route component={NotFound} />
+        </Switch>
+      </WouterRouter>
     </Suspense>
   );
 }

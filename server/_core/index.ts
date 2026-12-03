@@ -12,10 +12,19 @@ import { registerShopRoutes } from "../shopRoutes";
 import { registerProductRoutes } from "../productRoutes";
 import { registerOrderRoutes } from "../orderRoutes";
 import { isDatabaseConfigured, pingDatabase } from "../db";
+import { getServerBasePath, stripApplicationBasePath } from "./basePath";
 
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  const basePath = getServerBasePath();
+
+  // cPanel Passenger may preserve or strip the application's mount prefix.
+  // Accept both forms, but strip only an exact path-segment boundary.
+  app.use((req, _res, next) => {
+    req.url = stripApplicationBasePath(req.url, basePath);
+    next();
+  });
 
   app.get("/api/health", async (_req, res) => {
     try {

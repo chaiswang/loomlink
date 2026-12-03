@@ -1,0 +1,1 @@
+This package is built only for /marketmate-stage2/. Application URL and PWA scope must stay on this prefix. Do not use it as the production root package.

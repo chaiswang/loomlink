@@ -4,6 +4,7 @@ import { type ReactNode } from "react";
 import { useLanguage } from "../contexts/LanguageContext";
 import { languageOptions } from "@shared/i18n";
 import { BRAND_MARK, BRAND_NAME } from "@shared/brand";
+import { appPath } from "../lib/appPath";
 import {
   normalizeQuantity,
   type Product,
@@ -36,7 +37,7 @@ export function BrandMark() {
   return (
     <img
       className="brand-mark marketmate-mark"
-      src={BRAND_MARK}
+      src={appPath(BRAND_MARK)}
       alt=""
       width={40}
       height={40}
@@ -48,7 +49,7 @@ export function Brand({ inverse = false }: { inverse?: boolean }) {
   const { t } = useLanguage();
   return (
     <a
-      href="#"
+      href={appPath("/")}
       className={`brand ${inverse ? "brand-inverse" : ""}`}
       aria-label={`${BRAND_NAME} ${t("home")}`}
     >

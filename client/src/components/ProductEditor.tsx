@@ -10,6 +10,7 @@ import {
   type ProductInput,
 } from "../lib/adminApi";
 import { adminText, type AdminKey } from "../lib/adminText";
+import { appPath } from "../lib/appPath";
 
 export const productLanguages: { id: Language; label: string }[] = [
   { id: "lo", label: "ລາວ" },
@@ -240,7 +241,7 @@ export default function ProductEditor({
           <div className="admin-photo-row">
             <div className="admin-photo-preview">
               {localPreview || image ? (
-                <img src={localPreview || image} alt={t("photo")} />
+                <img src={localPreview || appPath(image)} alt={t("photo")} />
               ) : (
                 <div>
                   <ImagePlus size={32} />

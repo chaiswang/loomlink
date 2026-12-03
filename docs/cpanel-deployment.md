@@ -18,7 +18,7 @@ root `index.html` เป็นตัวอย่าง HTML ไม่ใช่ R
 
 ## โครงสร้างแพ็กเกจและตำแหน่งที่ควรใช้
 
-รันจาก source workspace ด้วย `pnpm build:cpanel` จะได้โฟลเดอร์ `production/` ที่มี `app.js` และ `package.json` อยู่ที่รากของ Application Root พร้อมไฟล์ build สำหรับ cPanel คำสั่งนี้ build frontend/backend, ตัด Vite/build plugins ออกจาก runtime และรวมเฉพาะ allowlist ไม่มี `.git`, `.env`, source tree, `node_modules` หรือ root HTML demo โฟลเดอร์นี้ถูกเตรียมให้ commit/push ขึ้น GitHub แล้ว cPanel จึงดึง source และ production build พร้อมกันได้
+รันจาก source workspace ด้วย `pnpm build:cpanel` จะได้โฟลเดอร์ `production/` ที่มี `app.js` และ `package.json` อยู่ที่รากของ Application Root พร้อมไฟล์ build สำหรับ cPanel คำสั่งนี้ build frontend/backend, ตัด Vite/build plugins ออกจาก runtime และรวมเฉพาะ allowlist ไม่มี `.git`, `.env`, source tree, `node_modules` หรือ root HTML demo โฟลเดอร์นี้ถูกเตรียมให้ commit/push ขึ้น GitHub แล้ว cPanel จึงดึง source และ production build พร้อมกันได้ สำหรับ staging ใต้ URL prefix ให้ใช้ `pnpm build:cpanel:stage`; คำสั่งนี้สร้าง `production-stage/` แยกต่างหากและไม่ลบหรือ build ทับ `production/`
 
 ```text
 production/                         # เลือกโฟลเดอร์นี้เป็น Application Root
@@ -39,6 +39,8 @@ production/                         # เลือกโฟลเดอร์น
 ```
 
 ใน cPanel Application Manager ให้เลือก Application Root เป็น path ไปยัง `production/` ภายใน clone ของ repository เช่น `repositories/loomlink/production` (ชื่อ path จริงขึ้นกับที่คุณสร้าง repo) ซึ่งต้องอยู่นอก `public_html`/document root สาธารณะ จากนั้นเลือก domain `marketmate.la`, Base Application URL `/`, Environment `Production`, Node.js **22.12 หรือสูงกว่า** และ Startup File `app.js` ช่อง Application Root เป็น directory ที่มี `app.js` กับ `package.json` อยู่ระดับเดียวกัน ห้ามเลือก repository root แทน `production/` และห้ามวาง `production/` ไว้ใต้ document root
+
+สำหรับแพ็กเกจ staging ให้เลือก Application Root `repositories/loomlink/production-stage` (หรือตำแหน่ง absolute ที่ชี้ไปยังโฟลเดอร์เดียวกัน), Application URL `/marketmate-stage2`, Environment `Production`, Node.js 22.12+ และ Startup File `app.js` ตัว bootstrap staging กำหนด base path `/marketmate-stage2` ให้เอง; frontend routes, API, OAuth callback, storage paths, cookies และ PWA scope ถูกจำกัดอยู่ใต้ prefix นี้ รองรับ Passenger ที่ส่ง path แบบมี prefix หรือ strip prefix แล้ว โดยไม่เปลี่ยน base path ของ production
 
 ใช้ domain `marketmate.la`, Base URL `/`, Environment Production, Node 22.12+ และ startup `app.js` **เมื่อตั้งค่าจริง** เท่านั้น Node 22 เป็นเวอร์ชันที่แนะนำในกลุ่ม “Node 20 ขึ้นไป” เพราะ package build กำหนดขั้นต่ำ 22.12 CommonJS wrapper มีไว้โหลด backend ESM โดยไม่ให้ Passenger `require` backend ESM โดยตรง แต่ยังต้องทดสอบกับ Passenger รุ่นจริงของโฮสต์ [2] [3]
 
@@ -66,7 +68,7 @@ WhatsApp ยังรอเบอร์ธุรกิจจริง `VITE_WHAT
 
 ยืนยัน Node/Passenger/paths และปิด auto-deploy ที่ไม่ต้องการก่อน สำรองไฟล์เว็บเดิมรวม `.htaccess` และข้อมูลที่เกี่ยวข้องให้กู้คืนได้ จากนั้นจึงอัปโหลดแพ็กเกจไป private root ตั้ง production dependencies และ env ที่ได้รับอนุญาต แล้วทดสอบบน staging ที่เหมาะสม ต้องยืนยัน callback ของ staging ด้วย ไม่ใช้บัญชี/ฐานข้อมูลจริงทำรายการทดสอบโดยไม่บอกผู้ใช้
 
-ก่อนเปลี่ยน domain mapping ให้ตรวจข้อมูลเดิมและแผนฐานข้อมูลเรียบร้อย แพ็กเกจนี้ **ไม่มีคำสั่ง migration/seed/admin grant** และ startup ไม่รันคำสั่งเหล่านี้อัตโนมัติ การสร้างหรือย้าย schema/data ต้องเป็นงานแยกที่ระบุฐานข้อมูลปลายทางและได้รับอนุญาต ห้ามทดสอบสร้างออร์เดอร์/สลิปในฐานข้อมูลร่วมโดยไม่ได้รับอนุญาต
+ก่อนเปลี่ยน domain mapping ให้ตรวจข้อมูลเดิมและแผนฐานข้อมูลเรียบร้อย แพ็กเกจ production ไม่มีคำสั่ง migration/seed/admin grant และ startup ไม่รันคำสั่งเหล่านี้อัตโนมัติ การสร้างหรือย้าย schema/data ต้องเป็นงานแยกที่ระบุฐานข้อมูลปลายทางและได้รับอนุญาต ห้ามทดสอบสร้างออร์เดอร์/สลิปในฐานข้อมูลร่วมโดยไม่ได้รับอนุญาต แพ็กเกจ `production-stage/` เท่านั้นที่รวม `migrate-staging.cjs` สำหรับ migration แบบ manual โดยต้องมี token `stage`/`staging`/`test` แยกด้วย `_` หรือ `-`, ปฏิเสธ production-like token (รวม token ที่ขึ้นต้นด้วย `prod` ยกเว้น `product`/`products`), รับชื่อ DB ยืนยันที่ตรงกับ `DATABASE_URL` ทุกตัวอักษร และตรวจ `SELECT DATABASE()` ให้ตรงกันก่อนเรียก Drizzle migrator อย่างไรก็ตาม guard นี้เป็นการป้องกันแบบ fail-closed ไม่ใช่หลักฐานยืนยันการแยกข้อมูล: ผู้ปฏิบัติงานต้องตรวจใน cPanel ก่อนว่าฐานข้อมูลเป้าหมายเป็น staging แยกจาก production จริง
 
 หลังได้รับอนุญาตให้เปิดจริงแล้วค่อย register/activate แอปและเปลี่ยนการเสิร์ฟโดเมน ตรวจว่า `/`, `/admin`, `/manifest.json`, `/manifest.webmanifest`, `/service-worker.js` และไอคอนตอบชนิดไฟล์ถูกต้อง, `/api/health` เป็น JSON พร้อม `database: ready`, API ที่ไม่มีสิทธิ์ยังปฏิเสธ, private storage ไม่เปิดสาธารณะ และ Login/รูปสินค้า/สลิปทำงานด้วยบัญชีจริงตามขอบเขตที่อนุญาต หาก health ตอบ 200 แต่ database เป็น `not_configured` ยังไม่ถือว่า Backend พร้อมสำหรับงานจริง
 
@@ -75,6 +77,16 @@ WhatsApp ยังรอเบอร์ธุรกิจจริง `VITE_WHAT
 การ restart ด้วย `tmp/restart.txt` หรือปุ่มใน cPanel เป็นการเปลี่ยนแอปที่รันอยู่จึงยังไม่ทำในรอบเตรียมนี้ [2] ส่วน Git cPanel แบบ direct-push มี post-receive deploy; แบบ pull ปกติต้อง Update from Remote และ Deploy HEAD Commit แต่ webhook/Actions ของบัญชีนี้ยังไม่ทราบแน่ชัด ผู้ใช้อนุญาตให้ push ชุดเตรียมนี้แล้ว แต่ยังไม่เปิดแอปบนเว็บจริง [1]
 
 เมื่อ full app เผยแพร่ผ่าน HTTPS ที่ใช้งานได้แล้วจึงทดสอบ Add to Home Screen บน Android/iOS ไอคอนเก่าอาจต้องลบแล้วเพิ่มใหม่ การเตรียมแพ็กเกจยังไม่แก้ไอคอนที่ผู้ใช้เห็นบนโดเมนปัจจุบันในทันที
+
+## ขั้นตอน staging แบบแยกจาก production
+
+1. จาก repository root ให้สร้าง staging package ด้วย `pnpm build:cpanel:stage` ตรวจว่า output คือ `production-stage/` และ `STAGING-BASE-PATH.txt` ระบุ `/marketmate-stage2/` ห้ามคัดลอกไฟล์จาก `production-stage/` ไปทับ `production/`
+2. Pull source/build ล่าสุด ผ่าน Git Version Control โดยคง `.cpanel.yml` เป็น no-op และตรวจ Application Root `/home/ztcpszw1/repositories/loomlink/production-stage`, Application URL `/marketmate-stage2` และ Startup File `app.js` จากนั้นทำ NPM Install เฉพาะแอป staging
+3. ตั้ง `DATABASE_URL` ของฐาน staging และหก Manus platform keys จากการจัดการ secrets โดยตรงใน cPanel เท่านั้น คีย์ที่ใช้เข้ารหัสสลิปเดิม (`MANUS_PROJECT_ID`, `MANUS_JWT_SECRET`) ต้องคงค่าจริงชุดเดิม ห้ามส่งค่าในแชตหรือ commit ลง repository ตัว sync helper ตรวจเฉพาะชื่อ/presence โดยไม่แสดงค่าหรือ URL
+4. ก่อน restart staging ให้ยืนยันกับ Manus OAuth ว่า callback `https://marketmate.la/marketmate-stage2/api/oauth/callback` อยู่ใน allowlist ของ project เดิม หากยังไม่ยืนยัน การ login staging ยังไม่ถือว่าทดสอบผ่าน
+5. ตรวจใน cPanel อย่างอิสระว่าฐานข้อมูลเป้าหมายเป็น staging แยกจาก production จริง จากนั้นจึงตรวจชื่อและการเชื่อมต่อก่อน schema change ใน `production-stage` เท่านั้น รัน `npm run db:migrate:staging -- --confirm-staging=ชื่อฐานข้อมูล staging แบบตรงตัว` โดยแทนข้อความตัวอย่างด้วยชื่อ DB จริง หลัง script ตรวจ marker/production-like name, ชื่อที่ยืนยันตรงกับ `DATABASE_URL` ทุกตัวอักษร และ `SELECT DATABASE()` ตรงกับชื่อเดียวกัน; guard ไม่สามารถพิสูจน์ได้ด้วยตัวเองว่าฐานข้อมูลนั้นแยกจาก production script ไม่ seed ข้อมูล, ไม่มอบ role, ไม่สร้าง order และไม่ทำงานระหว่าง startup หากชื่อ DB ไม่ผ่านเงื่อนไข ให้หยุดและแก้การแยกฐานข้อมูลก่อน ห้ามผ่อน safety guard เพื่อให้คำสั่งผ่าน
+6. Restart เฉพาะ `marketmate-stage2` แล้วตรวจ `https://marketmate.la/marketmate-stage2/api/health` ต้องเป็น JSON `status: "ok"` และ `database: "ready"`; ตรวจหน้า `/marketmate-stage2/`, `/marketmate-stage2/admin`, manifest ทั้งสองชื่อ, service worker, offline page และ icon PNG ให้ status/MIME ถูกต้อง ก่อนทดลอง login ต้องยืนยัน OAuth allowlist; ก่อนทดสอบ storage ต้องยืนยัน key/สิทธิ์และทำ round-trip เฉพาะ staging ที่ไม่ใช่ข้อมูลจริง
+7. เก็บค่า Application URL และ root production เดิมไว้สำหรับ rollback; หาก staging ไม่ผ่าน ให้คืนเฉพาะ staging artifact/revision เดิมและ restart staging เท่านั้น ห้ามแก้ Application URL ของเว็บหลัก หรือเปลี่ยน DNS/document root จนกว่าจะผ่าน health, DB, PWA, login/storage และ rollback checks ทั้งหมด
 
 ## References
 

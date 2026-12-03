@@ -1,0 +1,31 @@
+{
+  "id": "/marketmate-stage2/",
+  "name": "MarketMate",
+  "short_name": "MarketMate",
+  "description": "Vietnam–Laos sourcing, retail and wholesale commerce.",
+  "start_url": "/marketmate-stage2/",
+  "scope": "/marketmate-stage2/",
+  "display": "standalone",
+  "background_color": "#F8F5EE",
+  "theme_color": "#0B5D57",
+  "icons": [
+    {
+      "src": "/marketmate-stage2/brand/marketmate-app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/marketmate-stage2/brand/marketmate-app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/marketmate-stage2/brand/marketmate-app-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

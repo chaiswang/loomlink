@@ -1,5 +1,5 @@
 import { trpc } from "@/lib/trpc";
-import { COOKIE_NAME, UNAUTHED_ERR_MSG } from "@shared/const";
+import { UNAUTHED_ERR_MSG } from "@shared/const";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
@@ -7,6 +7,7 @@ import superjson from "superjson";
 import "./lib/pwaLaunchSplash";
 import App from "./App";
 import { startLogin } from "./const";
+import { APP_BASE_PATH, APP_SESSION_COOKIE, appPath } from "./lib/appPath";
 import "./index.css";
 import "./dark-mode.css";
 
@@ -15,7 +16,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
     "load",
     () => {
       void navigator.serviceWorker
-        .register("/service-worker.js", { scope: "/" })
+        .register(appPath("service-worker.js"), { scope: APP_BASE_PATH })
         .catch(error => {
           console.warn("[PWA] Service Worker registration failed", error);
         });
@@ -56,7 +57,7 @@ queryClient.getMutationCache().subscribe(event => {
 const trpcClient = trpc.createClient({
   links: [
     httpBatchLink({
-      url: "/api/trpc",
+      url: appPath("api/trpc"),
       transformer: superjson,
       headers() {
         // Preview auto-login fallback: when the browser blocks iframe cookies
@@ -66,7 +67,7 @@ const trpcClient = trpc.createClient({
         try {
           const raw = sessionStorage.getItem("manus-cookie");
           if (raw) {
-            const prefix = `${COOKIE_NAME}=`;
+            const prefix = `${APP_SESSION_COOKIE}=`;
             const pair = raw.split(";").find(s => s.trim().startsWith(prefix));
             const token = pair?.trim().slice(prefix.length);
             if (token) {

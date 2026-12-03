@@ -9,6 +9,10 @@ build/
 # cPanel consumes this intentionally committed, secret-free production build.
 !production/dist/
 !production/dist/**
+!production-stage/
+!production-stage/**
+!production-stage/dist/
+!production-stage/dist/**
 
 # Environment variables
 .env

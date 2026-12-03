@@ -27,6 +27,7 @@ import AdminStaff from "../components/AdminStaff";
 import { orderAdminText } from "../lib/orderAdminText";
 import type { AccountRole } from "@shared/orders";
 import { money } from "@shared/shop";
+import { appPath } from "../lib/appPath";
 import "./admin.css";
 
 export default function Admin() {
@@ -130,15 +131,13 @@ export default function Admin() {
     <div className="admin-app">
       <header className="admin-header">
         <div className="wrap">
-          <a href="/" aria-label="MarketMate">
-            <Brand />
-          </a>
+          <Brand />
           <div>
             <LanguageSwitcher />
             <ThemeToggle />
             <a
               className="admin-back"
-              href="/"
+              href={appPath("/")}
               onClick={event => {
                 if (busy || deleting || !canDiscard()) event.preventDefault();
               }}
@@ -330,7 +329,7 @@ export default function Admin() {
                               aria-label={`${t("edit")}: ${product.names[language]}`}
                             >
                               {product.image ? (
-                                <img src={product.image} alt="" />
+                                <img src={appPath(product.image)} alt="" />
                               ) : (
                                 <span className="admin-list-photo">
                                   <ImagePlus size={21} />
