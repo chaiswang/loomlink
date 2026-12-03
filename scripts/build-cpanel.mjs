@@ -158,6 +158,7 @@ const runtimeDependencyNames = [
   "superjson",
   "zod",
 ];
+if (staging) runtimeDependencyNames.push("firebase-admin");
 const runtimeDependencies = Object.fromEntries(
   runtimeDependencyNames.map(name => {
     const listed = JSON.parse(
@@ -186,7 +187,12 @@ const runtimePackage = {
   scripts: {
     start: "node app.js",
     "check:env": "node check-env.cjs",
-    ...(staging ? { "db:migrate:staging": "node migrate-staging.cjs" } : {}),
+    ...(staging
+      ? {
+          "db:migrate:staging": "node migrate-staging.cjs",
+          "auth:provision-firebase": "node provision-firebase-user.cjs",
+        }
+      : {}),
   },
   dependencies: runtimeDependencies,
 };
@@ -214,8 +220,12 @@ if (staging) {
   );
   await writeFile(bootstrapPath, bootstrap);
   await cp(
-    path.join(root, "deploy", "cpanel", "migrate-staging.cjs"),
+    path.join(root, "deploy/cpanel/migrate-staging.cjs"),
     path.join(output, "migrate-staging.cjs")
+  );
+  await cp(
+    path.join(root, "deploy/cpanel/provision-firebase-user.cjs"),
+    path.join(output, "provision-firebase-user.cjs")
   );
   await cp(path.join(root, "drizzle"), path.join(output, "drizzle"), {
     recursive: true,
@@ -233,7 +243,7 @@ await writeFile(
 await writeFile(
   path.join(output, "PREPARATION-ONLY.txt"),
   staging
-    ? "Staging package only. This does not change the production root. Review the app URL, credentials, OAuth redirect allowlist and target staging database before restart or schema migration. The migration runner rejects production-like database-name tokens and requires the exact database name as an explicit confirmation, but this does not prove staging isolation; independently verify the target is separate from production in cPanel first. No seed, admin grant, order or payment report is included.\n"
+    ? "Staging package only. This does not change the production root. Review the app URL, Firebase provider configuration, any Firebase email redirect domains, and target staging database before restart or schema migration. Manus OAuth callback allowlisting is not used in Firebase password mode. The migration runner rejects production-like database-name tokens and requires the exact database name as an explicit confirmation, but this does not prove staging isolation; independently verify the target is separate from production in cPanel first. No seed, admin grant, order or payment report is included.\n"
     : "Prepared locally. NOT deployed. Requires hosting capability checks, supported OAuth/storage credentials, data migration planning, and explicit owner authorization before activation. No .env or node_modules are included.\n"
 );
 console.log(`cPanel Application Manager root prepared: ${output}`);

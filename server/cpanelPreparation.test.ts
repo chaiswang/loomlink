@@ -35,6 +35,40 @@ describe("cPanel preparation safety", () => {
       requiredNames.length
     );
   });
+  it("requires Firebase secrets and public config only when explicitly selected on staging", () => {
+    const firebaseOnly: NodeJS.ProcessEnv = {
+      ...valid,
+      MARKETMATE_AUTH_PROVIDER: "firebase-password",
+      MARKETMATE_BASE_PATH: "/marketmate-stage2",
+      MARKETMATE_PUBLIC_ORIGIN: "https://marketmate.la",
+      FIREBASE_PROJECT_ID: "marketmate-stage",
+      FIREBASE_CLIENT_EMAIL: "firebase-admin@example.invalid",
+      FIREBASE_PRIVATE_KEY:
+        "-----BEGIN PRIVATE KEY-----\\nfake-key\\n-----END PRIVATE KEY-----",
+      FIREBASE_WEB_API_KEY: "public-web-key",
+      FIREBASE_AUTH_DOMAIN: "marketmate-stage.firebaseapp.com",
+      FIREBASE_WEB_APP_ID: "1:123:web:abc",
+    };
+    delete firebaseOnly.MANUS_OAUTH_PORTAL_URL;
+    delete firebaseOnly.MANUS_OAUTH_API_URL;
+    expect(validateEnvironment(firebaseOnly, "22.12.0")).toEqual([]);
+    expect(
+      validateEnvironment(
+        { ...firebaseOnly, MARKETMATE_BASE_PATH: "/" },
+        "22.12.0"
+      )
+    ).toContain(
+      "MARKETMATE_AUTH_PROVIDER: firebase-password is allowed only at /marketmate-stage2"
+    );
+    expect(
+      validateEnvironment(
+        { ...firebaseOnly, MARKETMATE_PUBLIC_ORIGIN: "http://marketmate.la" },
+        "22.12.0"
+      )
+    ).toContain(
+      "MARKETMATE_PUBLIC_ORIGIN: expected an HTTPS origin without path or credentials"
+    );
+  });
   it("does not expose invalid secret values in errors", () => {
     const errors = validateEnvironment(
       {
@@ -99,6 +133,10 @@ describe("cPanel preparation safety", () => {
     expect(buildScript).toContain('"/marketmate-stage2/"');
     expect(buildScript).toContain("production/ is not modified");
     expect(buildScript).toContain('"db:migrate:staging"');
+    expect(buildScript).toContain('"auth:provision-firebase"');
+    expect(buildScript).toContain(
+      'if (staging) runtimeDependencyNames.push("firebase-admin")'
+    );
     expect(bootstrap).toContain('process.env.MARKETMATE_BASE_PATH ||= "/"');
     expect(fs.readFileSync(path.join(root, ".gitignore"), "utf8")).toContain(
       "!production-stage/dist/**"
@@ -143,12 +181,19 @@ describe("cPanel preparation safety", () => {
     expect(packageJson.scripts["db:migrate:staging"]).toBe(
       "node migrate-staging.cjs"
     );
+    expect(packageJson.scripts["auth:provision-firebase"]).toBe(
+      "node provision-firebase-user.cjs"
+    );
+    expect(packageJson.dependencies["firebase-admin"]).toBeTruthy();
     expect(fs.readFileSync(path.join(stageRoot, "app.js"), "utf8")).toContain(
       'process.env.MARKETMATE_BASE_PATH = "/marketmate-stage2";'
     );
     expect(fs.existsSync(path.join(stageRoot, "migrate-staging.cjs"))).toBe(
       true
     );
+    expect(
+      fs.existsSync(path.join(stageRoot, "provision-firebase-user.cjs"))
+    ).toBe(true);
     expect(fs.existsSync(path.join(stageRoot, "node_modules"))).toBe(false);
   });
 
@@ -219,5 +264,117 @@ describe("cPanel preparation safety", () => {
     expect(
       `${wrongConfirmation.stdout}${wrongConfirmation.stderr}`
     ).not.toContain(secret);
+  });
+
+  it("fails Firebase UID provisioning closed without exact staging and explicit account/role arguments", () => {
+    const runner = path.join(root, "deploy/cpanel/provision-firebase-user.cjs");
+    const secret = "FIREBASE_PROVISION_TEST_SECRET_DO_NOT_PRINT";
+    const missingArgs = spawnSync(process.execPath, [runner], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        DATABASE_URL: `mysql://user:${secret}@db/marketmate_stage`,
+      },
+    });
+    expect(missingArgs.status).toBe(1);
+    expect(`${missingArgs.stdout}${missingArgs.stderr}`).toContain(
+      "--confirm-staging=<exact_database_name>"
+    );
+    expect(`${missingArgs.stdout}${missingArgs.stderr}`).not.toContain(secret);
+
+    const baseArgs = [
+      runner,
+      "--confirm-staging=marketmate_stage",
+      "--email=owner@example.invalid",
+      "--role=admin",
+    ];
+    const wrongMount = spawnSync(process.execPath, baseArgs, {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        DATABASE_URL: `mysql://user:${secret}@db/marketmate_stage`,
+        MARKETMATE_AUTH_PROVIDER: "firebase-password",
+        MARKETMATE_BASE_PATH: "/",
+      },
+    });
+    expect(wrongMount.status).toBe(1);
+    expect(`${wrongMount.stdout}${wrongMount.stderr}`).toContain(
+      "must be enabled on /marketmate-stage2 only"
+    );
+    expect(`${wrongMount.stdout}${wrongMount.stderr}`).not.toContain(secret);
+
+    const productionLike = spawnSync(
+      process.execPath,
+      [
+        runner,
+        "--confirm-staging=marketmate_prodbackup_stage",
+        "--email=owner@example.invalid",
+        "--role=admin",
+      ],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          DATABASE_URL: `mysql://user:${secret}@db/marketmate_prodbackup_stage`,
+          MARKETMATE_AUTH_PROVIDER: "firebase-password",
+          MARKETMATE_BASE_PATH: "/marketmate-stage2",
+          FIREBASE_PROJECT_ID: "test-project",
+          FIREBASE_CLIENT_EMAIL: "firebase-admin@example.invalid",
+          FIREBASE_PRIVATE_KEY:
+            "-----BEGIN PRIVATE KEY-----\\nfake-key\\n-----END PRIVATE KEY-----",
+        },
+      }
+    );
+    expect(productionLike.status).toBe(1);
+    expect(`${productionLike.stdout}${productionLike.stderr}`).toContain(
+      "database name is not an approved staging name"
+    );
+    expect(`${productionLike.stdout}${productionLike.stderr}`).not.toContain(
+      secret
+    );
+
+    const safeStagingEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      DATABASE_URL: `mysql://user:${secret}@db/marketmate_stage`,
+      MARKETMATE_AUTH_PROVIDER: "firebase-password",
+      MARKETMATE_BASE_PATH: "/marketmate-stage2",
+      FIREBASE_PROJECT_ID: "test-project",
+      FIREBASE_CLIENT_EMAIL: "firebase-admin@example.invalid",
+      FIREBASE_PRIVATE_KEY:
+        "-----BEGIN PRIVATE KEY-----\\nfake-key\\n-----END PRIVATE KEY-----",
+    };
+    const wrongConfirmation = spawnSync(
+      process.execPath,
+      [
+        runner,
+        "--confirm-staging=marketmate_other_stage",
+        "--email=owner@example.invalid",
+        "--role=admin",
+      ],
+      { encoding: "utf8", env: safeStagingEnv }
+    );
+    expect(wrongConfirmation.status).toBe(1);
+    expect(`${wrongConfirmation.stdout}${wrongConfirmation.stderr}`).toContain(
+      "exact staging database confirmation does not match"
+    );
+    expect(
+      `${wrongConfirmation.stdout}${wrongConfirmation.stderr}`
+    ).not.toContain(secret);
+
+    const invalidRole = spawnSync(
+      process.execPath,
+      [
+        runner,
+        "--confirm-staging=marketmate_stage",
+        "--email=owner@example.invalid",
+        "--role=owner",
+      ],
+      { encoding: "utf8", env: safeStagingEnv }
+    );
+    expect(invalidRole.status).toBe(1);
+    expect(`${invalidRole.stdout}${invalidRole.stderr}`).toContain(
+      "explicit admin or staff role"
+    );
+    expect(`${invalidRole.stdout}${invalidRole.stderr}`).not.toContain(secret);
   });
 });

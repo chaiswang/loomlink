@@ -14,6 +14,10 @@ import type { User } from "../../drizzle/schema";
 import * as db from "../db";
 import { ENV } from "./env";
 import { getServerBasePath } from "./basePath";
+import {
+  authenticateFirebaseRequest,
+  isFirebasePasswordMode,
+} from "./firebaseAuth";
 import type {
   ExchangeTokenRequest,
   ExchangeTokenResponse,
@@ -266,6 +270,10 @@ class SDKServer {
   }
 
   async authenticateRequest(req: Request): Promise<AuthenticatedUser> {
+    if (isFirebasePasswordMode()) {
+      return authenticateFirebaseRequest(req);
+    }
+
     // 1. Prefer the session cookie (regular OAuth login).
     const cookies = this.parseCookies(req.headers.cookie);
     let sessionToken = cookies.get(

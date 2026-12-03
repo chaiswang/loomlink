@@ -1,5 +1,9 @@
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
+import {
+  isFirebasePasswordClientMode,
+  signOutFirebasePassword,
+} from "@/lib/firebasePassword";
 import { TRPCClientError } from "@trpc/client";
 import { useCallback, useEffect, useMemo } from "react";
 
@@ -39,6 +43,9 @@ export function useAuth(options?: UseAuthOptions) {
       }
       throw error;
     } finally {
+      if (isFirebasePasswordClientMode()) {
+        await signOutFirebasePassword().catch(() => undefined);
+      }
       // Clear the Preview auto-login token mirrored into sessionStorage, so
       // header-based sessions (Safari ITP / WebView) are logged out too. The
       // backend cookie is cleared by the logout mutation.
@@ -79,6 +86,7 @@ export function useAuth(options?: UseAuthOptions) {
     if (state.user) return;
     if (typeof window === "undefined") return;
     if (redirectPath && window.location.pathname === redirectPath) return;
+    if (window.__MANUS_CONFIG__?.authProvider === "firebase-password") return;
 
     // Navigate at this moment only. startLogin() mints the nonce + cookie itself.
     if (redirectPath) {

@@ -1,6 +1,10 @@
 import { COOKIE_NAME, scopedCookieName } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { getServerBasePath } from "./_core/basePath";
+import {
+  clearFirebaseSessionCookie,
+  isFirebasePasswordMode,
+} from "./_core/firebaseAuth";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 
@@ -11,6 +15,9 @@ export const appRouter = router({
     me: publicProcedure.query(opts => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
+      if (isFirebasePasswordMode()) {
+        clearFirebaseSessionCookie(ctx.req, ctx.res);
+      }
       ctx.res.clearCookie(scopedCookieName(COOKIE_NAME, getServerBasePath()), {
         ...cookieOptions,
         maxAge: -1,

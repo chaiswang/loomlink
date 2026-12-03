@@ -1,7 +1,8 @@
 # TEMPLATE ONLY. No real credentials are included.
 # Configure on the host after approval; never commit a populated copy.
 # All existing MANUS_* values must be obtained through an authorized supported
-# deployment path. Do not assume Manus provisions them on third-party hosting.
+# deployment path. Preserve MANUS_PROJECT_ID and MANUS_JWT_SECRET for existing
+# encrypted slips; changing either requires a separate re-encryption plan.
 NODE_ENV=production
 DATABASE_URL=
 MANUS_PROJECT_ID=
@@ -12,8 +13,19 @@ MANUS_API_URL=
 MANUS_API_KEY=
 # Optional browser-safe values only if actually used by the application:
 MANUS_API_BROWSER_KEY=
-# Preserve original MANUS_PROJECT_ID and MANUS_JWT_SECRET for existing encrypted
-# slips. Changing either requires a separate migration/re-encryption plan.
+# Firebase Password is opt-in for the dedicated cPanel staging application only.
+# Do not set this in Preview or the production application.
+# MARKETMATE_AUTH_PROVIDER=firebase-password
+# MARKETMATE_PUBLIC_ORIGIN=https://marketmate.la
+# Browser-safe Firebase Web config (public values; not private credentials):
+FIREBASE_PROJECT_ID=
+FIREBASE_WEB_API_KEY=
+FIREBASE_AUTH_DOMAIN=
+FIREBASE_WEB_APP_ID=
+# Server-only Firebase Admin service-account fields. Keep them in cPanel's
+# environment UI; never save them in Git, a public directory, or chat.
+FIREBASE_CLIENT_EMAIL=
+FIREBASE_PRIVATE_KEY=
 # PORT: leave unset for Passenger; the application defaults to 3000 internally.
 # VITE_WHATSAPP_NUMBER is a BUILD-TIME public business number, not a runtime secret.
 # Supply it when building the package after the owner provides the real number.

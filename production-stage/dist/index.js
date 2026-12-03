@@ -1,6 +1,6 @@
 // server/_core/index.ts
 import "dotenv/config";
-import express4 from "express";
+import express5 from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 
@@ -33,7 +33,7 @@ var decodeOAuthState = (state) => {
 };
 
 // server/_core/oauth.ts
-import { parse as parseCookieHeader2 } from "cookie";
+import { parse as parseCookieHeader3 } from "cookie";
 
 // server/db.ts
 import { eq, sql } from "drizzle-orm";
@@ -347,8 +347,132 @@ var ForbiddenError = (msg) => new HttpError(403, msg);
 
 // server/_core/sdk.ts
 import axios from "axios";
-import { parse as parseCookieHeader } from "cookie";
+import { parse as parseCookieHeader2 } from "cookie";
 import { SignJWT, jwtVerify } from "jose";
+
+// server/_core/firebaseAuth.ts
+import { createHash } from "node:crypto";
+import { parse as parseCookieHeader } from "cookie";
+var STAGING_BASE_PATH = "/marketmate-stage2";
+var ADMIN_APP_NAME = "marketmate-firebase-password-marketmate-stage2";
+var FIREBASE_SESSION_COOKIE = "__Secure-marketmate_firebase_session_marketmate_stage2";
+var FirebaseAuthUnavailableError = class extends Error {
+  constructor() {
+    super("Firebase authentication is unavailable");
+    this.name = "FirebaseAuthUnavailableError";
+  }
+};
+var adminAuth;
+function isFirebasePasswordMode() {
+  if (process.env.MARKETMATE_AUTH_PROVIDER !== "firebase-password")
+    return false;
+  if (getServerBasePath() !== STAGING_BASE_PATH) {
+    throw new Error(
+      "firebase-password authentication is only permitted at /marketmate-stage2"
+    );
+  }
+  return true;
+}
+function firebaseSessionCookieName() {
+  return FIREBASE_SESSION_COOKIE;
+}
+function firebaseUserOpenId(projectId, uid) {
+  const digest = createHash("sha256").update("marketmate/firebase-user-openid/v1\0", "utf8").update(projectId, "utf8").update("\0", "utf8").update(uid, "utf8").digest("hex").slice(0, 48);
+  return `firebase:${digest}`;
+}
+function requiredFirebaseConfig() {
+  const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
+  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  if (!projectId || !clientEmail || !privateKey?.trim() || !clientEmail.includes("@")) {
+    throw new FirebaseAuthUnavailableError();
+  }
+  return { projectId, clientEmail, privateKey };
+}
+async function getFirebaseAdminAuth() {
+  if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    throw new FirebaseAuthUnavailableError();
+  }
+  if (!isFirebasePasswordMode()) throw new FirebaseAuthUnavailableError();
+  if (adminAuth) return adminAuth;
+  const serviceAccount = requiredFirebaseConfig();
+  try {
+    const [{ cert, initializeApp }, { getAuth }] = await Promise.all([
+      import("firebase-admin/app"),
+      import("firebase-admin/auth")
+    ]);
+    const app = initializeApp(
+      {
+        credential: cert(serviceAccount),
+        projectId: serviceAccount.projectId
+      },
+      ADMIN_APP_NAME
+    );
+    adminAuth = getAuth(app);
+    return adminAuth;
+  } catch {
+    throw new FirebaseAuthUnavailableError();
+  }
+}
+function clearFirebaseSessionCookie(req, res) {
+  res.clearCookie(firebaseSessionCookieName(), {
+    ...getSessionCookieOptions(req),
+    maxAge: -1
+  });
+}
+function isVerifiedPasswordIdentity(decoded) {
+  const claims = decoded;
+  return claims.email_verified === true && claims.firebase?.sign_in_provider === "password" && typeof claims.uid === "string" && claims.uid.length > 0;
+}
+function isInvalidFirebaseCredential(error) {
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  return (/* @__PURE__ */ new Set([
+    "auth/argument-error",
+    "auth/invalid-id-token",
+    "auth/invalid-session-cookie",
+    "auth/id-token-expired",
+    "auth/id-token-revoked",
+    "auth/session-cookie-expired",
+    "auth/session-cookie-revoked",
+    "auth/user-disabled",
+    "auth/user-not-found"
+  ])).has(code);
+}
+async function authenticateFirebaseRequest(req) {
+  if (!isFirebasePasswordMode()) {
+    throw ForbiddenError("Invalid session cookie");
+  }
+  const cookies = parseCookieHeader(req.headers.cookie ?? "");
+  const sessionCookie = cookies[firebaseSessionCookieName()];
+  if (!sessionCookie) throw ForbiddenError("Invalid session cookie");
+  const auth = await getFirebaseAdminAuth();
+  let decoded;
+  try {
+    decoded = await auth.verifySessionCookie(sessionCookie, true);
+  } catch (error) {
+    if (isInvalidFirebaseCredential(error)) {
+      throw ForbiddenError("Invalid session cookie");
+    }
+    throw new FirebaseAuthUnavailableError();
+  }
+  if (!isVerifiedPasswordIdentity(decoded)) {
+    throw ForbiddenError("Invalid session cookie");
+  }
+  const claims = decoded;
+  const projectId = requiredFirebaseConfig().projectId;
+  const openId = firebaseUserOpenId(projectId, claims.uid);
+  const user = await getUserByOpenId(openId);
+  if (!user) throw ForbiddenError("User not found");
+  if (user.loginMethod !== "firebase-password") {
+    throw ForbiddenError("Invalid session cookie");
+  }
+  if (typeof claims.email === "string" && typeof user.email === "string" && claims.email.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
+    throw ForbiddenError("Invalid session cookie");
+  }
+  return user;
+}
+
+// server/_core/sdk.ts
 var isNonEmptyString = (value) => typeof value === "string" && value.length > 0;
 var EXCHANGE_TOKEN_PATH = `/webdev.v1.WebDevAuthPublicService/ExchangeToken`;
 var GET_USER_INFO_PATH = `/webdev.v1.WebDevAuthPublicService/GetUserInfo`;
@@ -446,7 +570,7 @@ var SDKServer = class {
     if (!cookieHeader) {
       return /* @__PURE__ */ new Map();
     }
-    const parsed = parseCookieHeader(cookieHeader);
+    const parsed = parseCookieHeader2(cookieHeader);
     return new Map(Object.entries(parsed));
   }
   getSessionSecret() {
@@ -525,6 +649,9 @@ var SDKServer = class {
     };
   }
   async authenticateRequest(req) {
+    if (isFirebasePasswordMode()) {
+      return authenticateFirebaseRequest(req);
+    }
     const cookies = this.parseCookies(req.headers.cookie);
     let sessionToken = cookies.get(
       scopedCookieName(COOKIE_NAME, getServerBasePath())
@@ -618,7 +745,7 @@ function registerOAuthRoutes(app) {
       return;
     }
     const { nonce } = decodeOAuthState(state);
-    const expectedNonce = parseCookieHeader2(req.headers.cookie ?? "")[oauthStateCookieName];
+    const expectedNonce = parseCookieHeader3(req.headers.cookie ?? "")[oauthStateCookieName];
     if (!nonce || nonce !== expectedNonce) {
       res.status(403).json({ error: "invalid oauth state" });
       return;
@@ -663,16 +790,29 @@ function registerOAuthRoutes(app) {
 }
 
 // server/_core/publicConfig.ts
+var STAGING_BASE_PATH2 = "/marketmate-stage2";
 function publicPlatformConfig(env = process.env) {
+  const firebasePasswordMode = env.MARKETMATE_BASE_PATH === STAGING_BASE_PATH2 && env.MARKETMATE_AUTH_PROVIDER === "firebase-password";
+  const firebase = firebasePasswordMode ? {
+    apiKey: env.FIREBASE_WEB_API_KEY ?? "",
+    authDomain: env.FIREBASE_AUTH_DOMAIN ?? "",
+    projectId: env.FIREBASE_PROJECT_ID ?? "",
+    appId: env.FIREBASE_WEB_APP_ID ?? ""
+  } : null;
   return {
     projectId: env.MANUS_PROJECT_ID ?? "",
     oauthPortalUrl: env.MANUS_OAUTH_PORTAL_URL ?? "",
     apiUrl: env.MANUS_API_URL ?? "",
-    apiBrowserKey: env.MANUS_API_BROWSER_KEY ?? ""
+    apiBrowserKey: env.MANUS_API_BROWSER_KEY ?? "",
+    authProvider: firebasePasswordMode ? "firebase-password" : "manus",
+    firebase
   };
 }
 function publicPlatformScript(env = process.env) {
-  const json2 = JSON.stringify(publicPlatformConfig(env)).replaceAll("<", "\\u003c");
+  const json2 = JSON.stringify(publicPlatformConfig(env)).replaceAll(
+    "<",
+    "\\u003c"
+  );
   return `window.__MANUS_CONFIG__=${json2};`;
 }
 
@@ -827,6 +967,9 @@ var appRouter = router({
     me: publicProcedure.query((opts) => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
+      if (isFirebasePasswordMode()) {
+        clearFirebaseSessionCookie(ctx.req, ctx.res);
+      }
       ctx.res.clearCookie(scopedCookieName(COOKIE_NAME, getServerBasePath()), {
         ...cookieOptions,
         maxAge: -1
@@ -1747,7 +1890,7 @@ function registerProductRoutes(app) {
 import express3 from "express";
 
 // server/orderRepository.ts
-import { createHash, randomBytes, randomUUID as randomUUID3 } from "node:crypto";
+import { createHash as createHash2, randomBytes, randomUUID as randomUUID3 } from "node:crypto";
 import {
   and as and2,
   asc,
@@ -2112,7 +2255,7 @@ function canonicalHash(input) {
       quantity: item.quantity
     })).sort((a, b) => a.productId.localeCompare(b.productId))
   };
-  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+  return createHash2("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
 function duplicateKey(error) {
   let current = error;
@@ -3147,11 +3290,252 @@ function registerOrderRoutes(app) {
   );
 }
 
+// server/firebaseAuthRoutes.ts
+import { randomBytes as randomBytes3, timingSafeEqual } from "node:crypto";
+import express4 from "express";
+import { parse as parseCookieHeader4 } from "cookie";
+var CSRF_COOKIE_NAME = "__Secure-marketmate_firebase_csrf_marketmate_stage2";
+var CSRF_TTL_MS = 10 * 60 * 1e3;
+var SESSION_TTL_MS = 8 * 60 * 60 * 1e3;
+var SESSION_TTL_SECONDS = SESSION_TTL_MS / 1e3;
+var RATE_WINDOW_MS2 = 15 * 60 * 1e3;
+var RATE_LIMIT = 30;
+var MAX_RATE_KEYS2 = 4096;
+var JSON_BODY_LIMIT3 = "16kb";
+var ROUTE_NOT_FOUND = 401;
+function sendError3(res, status, error) {
+  res.set("Cache-Control", "no-store").status(status).json({ error });
+}
+function noStore(_req, res, next) {
+  res.set("Cache-Control", "no-store");
+  next();
+}
+function routeRateLimiter() {
+  const windows = /* @__PURE__ */ new Map();
+  let requests = 0;
+  return (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    const address = req.socket.remoteAddress ?? "unknown";
+    const now = Date.now();
+    if ((++requests & 63) === 0) {
+      for (const [key, window2] of windows) {
+        if (now - window2.startedAt >= RATE_WINDOW_MS2) windows.delete(key);
+      }
+    }
+    let window = windows.get(address);
+    if (!window || now - window.startedAt >= RATE_WINDOW_MS2) {
+      if (!window && windows.size >= MAX_RATE_KEYS2) {
+        for (const [key, candidate] of windows) {
+          if (now - candidate.startedAt >= RATE_WINDOW_MS2) windows.delete(key);
+        }
+        if (windows.size >= MAX_RATE_KEYS2) {
+          sendError3(res, 429, "RATE_LIMITED");
+          return;
+        }
+      }
+      window = { startedAt: now, count: 0 };
+      windows.set(address, window);
+    }
+    if (window.count >= RATE_LIMIT) {
+      sendError3(res, 429, "RATE_LIMITED");
+      return;
+    }
+    window.count += 1;
+    next();
+  };
+}
+function csrfCookieOptions() {
+  const basePath = getServerBasePath();
+  return {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: basePath ? `${basePath}/` : "/"
+  };
+}
+function requireConfiguredOrigin(req, res, next) {
+  const configuredOrigin = process.env.MARKETMATE_PUBLIC_ORIGIN;
+  if (!configuredOrigin) {
+    sendError3(res, 503, "AUTHENTICATION_UNAVAILABLE");
+    return;
+  }
+  let validOrigin = false;
+  try {
+    const parsed = new URL(configuredOrigin);
+    validOrigin = parsed.protocol === "https:" && parsed.origin === configuredOrigin && !parsed.username && !parsed.password && parsed.pathname === "/" && !parsed.search && !parsed.hash;
+  } catch {
+    validOrigin = false;
+  }
+  if (!validOrigin) {
+    sendError3(res, 503, "AUTHENTICATION_UNAVAILABLE");
+    return;
+  }
+  if (req.get("X-MarketMate-Auth") !== "1" || req.get("Origin") !== configuredOrigin) {
+    sendError3(res, 403, "CSRF_REQUIRED");
+    return;
+  }
+  next();
+}
+function parseLimitedJson(req, res, next) {
+  if (!req.is("application/json")) {
+    sendError3(res, ROUTE_NOT_FOUND, "AUTHENTICATION_REQUIRED");
+    return;
+  }
+  express4.json({ limit: JSON_BODY_LIMIT3, type: "application/json" })(
+    req,
+    res,
+    (error) => {
+      if (error) {
+        sendError3(res, ROUTE_NOT_FOUND, "AUTHENTICATION_REQUIRED");
+        return;
+      }
+      next();
+    }
+  );
+}
+function isFirebaseRequestBody(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const body = value;
+  const keys = Object.keys(body);
+  return keys.length === 2 && keys.includes("idToken") && keys.includes("csrfToken") && typeof body.idToken === "string" && body.idToken.length > 0 && typeof body.csrfToken === "string" && body.csrfToken.length > 0;
+}
+function nonceMatches(bodyNonce, cookieNonce) {
+  if (!cookieNonce) return false;
+  const body = Buffer.from(bodyNonce, "utf8");
+  const cookie = Buffer.from(cookieNonce, "utf8");
+  return body.length === cookie.length && timingSafeEqual(body, cookie);
+}
+function isVerifiedPasswordToken(decoded) {
+  const claims = decoded;
+  return claims.email_verified === true && claims.firebase?.sign_in_provider === "password" && typeof claims.uid === "string" && claims.uid.length > 0;
+}
+function hasVerifiedEmail(decoded) {
+  return decoded.email_verified === true;
+}
+function isInvalidFirebaseCredential2(error) {
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  return (/* @__PURE__ */ new Set([
+    "auth/argument-error",
+    "auth/invalid-id-token",
+    "auth/id-token-expired",
+    "auth/id-token-revoked",
+    "auth/user-disabled",
+    "auth/user-not-found"
+  ])).has(code);
+}
+async function createFirebaseSession(req, res, body) {
+  const cookies = parseCookieHeader4(req.headers.cookie ?? "");
+  if (!nonceMatches(body.csrfToken, cookies[CSRF_COOKIE_NAME])) {
+    sendError3(res, 403, "CSRF_REQUIRED");
+    return;
+  }
+  let auth;
+  try {
+    auth = await getFirebaseAdminAuth();
+  } catch {
+    sendError3(res, 503, "AUTHENTICATION_UNAVAILABLE");
+    return;
+  }
+  let decoded;
+  try {
+    decoded = await auth.verifyIdToken(body.idToken, true);
+  } catch (error) {
+    if (error instanceof FirebaseAuthUnavailableError) {
+      sendError3(res, 503, "AUTHENTICATION_UNAVAILABLE");
+    } else if (isInvalidFirebaseCredential2(error)) {
+      sendError3(res, 401, "AUTHENTICATION_REQUIRED");
+    } else {
+      sendError3(res, 503, "AUTHENTICATION_UNAVAILABLE");
+    }
+    return;
+  }
+  if (!hasVerifiedEmail(decoded)) {
+    sendError3(res, 403, "EMAIL_VERIFICATION_REQUIRED");
+    return;
+  }
+  if (!isVerifiedPasswordToken(decoded)) {
+    sendError3(res, 401, "AUTHENTICATION_REQUIRED");
+    return;
+  }
+  const authTime = decoded.auth_time;
+  const nowSeconds = Math.floor(Date.now() / 1e3);
+  if (typeof authTime !== "number" || !Number.isFinite(authTime) || nowSeconds - authTime > 300 || authTime - nowSeconds > 60) {
+    sendError3(res, 401, "AUTHENTICATION_REQUIRED");
+    return;
+  }
+  const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
+  if (!projectId) {
+    sendError3(res, 503, "AUTHENTICATION_UNAVAILABLE");
+    return;
+  }
+  const claims = decoded;
+  const openId = firebaseUserOpenId(projectId, claims.uid);
+  let user;
+  try {
+    user = await getUserByOpenId(openId);
+  } catch {
+    sendError3(res, 503, "AUTHENTICATION_UNAVAILABLE");
+    return;
+  }
+  if (!user || user.loginMethod !== "firebase-password" || typeof user.email === "string" && typeof claims.email === "string" && user.email.trim().toLowerCase() !== claims.email.trim().toLowerCase()) {
+    sendError3(res, 403, "ACCOUNT_NOT_PROVISIONED");
+    return;
+  }
+  let sessionCookie;
+  try {
+    sessionCookie = await auth.createSessionCookie(body.idToken, {
+      expiresIn: SESSION_TTL_MS
+    });
+  } catch {
+    sendError3(res, 503, "AUTHENTICATION_UNAVAILABLE");
+    return;
+  }
+  const sessionOptions = getSessionCookieOptions(req);
+  res.cookie(firebaseSessionCookieName(), sessionCookie, {
+    ...sessionOptions,
+    maxAge: SESSION_TTL_MS
+  });
+  res.clearCookie(CSRF_COOKIE_NAME, {
+    ...csrfCookieOptions(),
+    maxAge: -1
+  });
+  res.set("Cache-Control", "no-store").json({ ok: true });
+}
+function registerFirebaseAuthRoutes(app) {
+  if (!isFirebasePasswordMode()) return;
+  const rateLimit = routeRateLimiter();
+  app.get("/api/auth/firebase/csrf", noStore, rateLimit, (_req, res) => {
+    const csrfToken = randomBytes3(32).toString("base64url");
+    res.cookie(CSRF_COOKIE_NAME, csrfToken, {
+      ...csrfCookieOptions(),
+      maxAge: CSRF_TTL_MS
+    });
+    res.set("Cache-Control", "no-store").json({ csrfToken });
+  });
+  app.post(
+    "/api/auth/firebase/session",
+    noStore,
+    rateLimit,
+    requireConfiguredOrigin,
+    parseLimitedJson,
+    (req, res) => {
+      if (!isFirebaseRequestBody(req.body)) {
+        sendError3(res, 401, "AUTHENTICATION_REQUIRED");
+        return;
+      }
+      void createFirebaseSession(req, res, req.body).catch(() => {
+        sendError3(res, 503, "AUTHENTICATION_UNAVAILABLE");
+      });
+    }
+  );
+}
+
 // server/_core/index.ts
 async function startServer() {
-  const app = express4();
+  const app = express5();
   const server = createServer(app);
   const basePath = getServerBasePath();
+  const firebasePasswordMode = isFirebasePasswordMode();
   app.use((req, _res, next) => {
     req.url = stripApplicationBasePath(req.url, basePath);
     next();
@@ -3176,12 +3560,13 @@ async function startServer() {
   registerProductRoutes(app);
   registerShopRoutes(app);
   registerOrderRoutes(app);
-  app.use(express4.json({ limit: "50mb" }));
-  app.use(express4.urlencoded({ limit: "50mb", extended: true }));
+  if (firebasePasswordMode) registerFirebaseAuthRoutes(app);
+  app.use(express5.json({ limit: "50mb" }));
+  app.use(express5.urlencoded({ limit: "50mb", extended: true }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
-  registerOAuthRoutes(app);
+  if (!firebasePasswordMode) registerOAuthRoutes(app);
   app.use(
     "/api/trpc",
     createExpressMiddleware({

@@ -5,6 +5,11 @@ patchedDependencies:
 overrides:
   tailwindcss>nanoid: 3.3.7
 onlyBuiltDependencies:
-  - '@tailwindcss/oxide'
+  - "@tailwindcss/oxide"
   - esbuild
   - sharp
+ignoredBuiltDependencies:
+  # Optional generated web defaults; MarketMate supplies explicit runtime config.
+  - "@firebase/util"
+  # This package's postinstall only warns about a dependant's version syntax.
+  - protobufjs

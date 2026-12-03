@@ -3,6 +3,7 @@ import express from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { isFirebasePasswordMode } from "./firebaseAuth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -11,6 +12,7 @@ import { registerStorageProxy } from "./storageProxy";
 import { registerShopRoutes } from "../shopRoutes";
 import { registerProductRoutes } from "../productRoutes";
 import { registerOrderRoutes } from "../orderRoutes";
+import { registerFirebaseAuthRoutes } from "../firebaseAuthRoutes";
 import { isDatabaseConfigured, pingDatabase } from "../db";
 import { getServerBasePath, stripApplicationBasePath } from "./basePath";
 
@@ -18,6 +20,7 @@ async function startServer() {
   const app = express();
   const server = createServer(app);
   const basePath = getServerBasePath();
+  const firebasePasswordMode = isFirebasePasswordMode();
 
   // cPanel Passenger may preserve or strip the application's mount prefix.
   // Accept both forms, but strip only an exact path-segment boundary.
@@ -50,6 +53,7 @@ async function startServer() {
   registerProductRoutes(app);
   registerShopRoutes(app);
   registerOrderRoutes(app);
+  if (firebasePasswordMode) registerFirebaseAuthRoutes(app);
 
   // General parsers remain available to OAuth and tRPC routes.
   app.use(express.json({ limit: "50mb" }));
@@ -60,7 +64,7 @@ async function startServer() {
       .type("application/javascript")
       .send(publicPlatformScript());
   });
-  registerOAuthRoutes(app);
+  if (!firebasePasswordMode) registerOAuthRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",

@@ -34,6 +34,7 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
   const isUnauthorized = error.message === UNAUTHED_ERR_MSG;
 
   if (!isUnauthorized) return;
+  if (window.__MANUS_CONFIG__?.authProvider === "firebase-password") return;
 
   startLogin();
 };
@@ -60,6 +61,8 @@ const trpcClient = trpc.createClient({
       url: appPath("api/trpc"),
       transformer: superjson,
       headers() {
+        if (window.__MANUS_CONFIG__?.authProvider === "firebase-password")
+          return {};
         // Preview auto-login fallback: when the browser blocks iframe cookies
         // (Safari ITP / private browsing / WebView), the runtime mirrors the
         // session into sessionStorage so we can forward it as a Bearer token.

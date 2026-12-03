@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "../_core/hooks/useAuth";
 import { startLogin } from "../const";
+import FirebasePasswordLogin from "../components/FirebasePasswordLogin";
 import { Brand, LanguageSwitcher, Modal } from "../components/ShopUI";
 import ThemeToggle from "../components/ThemeToggle";
 import { useLanguage } from "../contexts/LanguageContext";
@@ -28,12 +29,14 @@ import { orderAdminText } from "../lib/orderAdminText";
 import type { AccountRole } from "@shared/orders";
 import { money } from "@shared/shop";
 import { appPath } from "../lib/appPath";
+import { isFirebasePasswordClientMode } from "../lib/firebasePassword";
 import "./admin.css";
 
 export default function Admin() {
   const { language } = useLanguage();
   const t = (key: AdminKey) => adminText(language, key);
   const auth = useAuth();
+  const firebasePasswordMode = isFirebasePasswordClientMode();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<AdminProduct | null>(null);
   const [editorKey, setEditorKey] = useState(0);
@@ -176,25 +179,32 @@ export default function Admin() {
             {t("loading")}
           </div>
         ) : !auth.user ? (
-          <section className="admin-access admin-panel">
-            <ShieldCheck size={36} />
-            <h2>{t("loginTitle")}</h2>
-            <p>{auth.error ? t("unavailable") : t("loginHint")}</p>
-            <button
-              className="button button-orange"
-              onClick={() => startLogin()}
-            >
-              {t("login")}
-            </button>
-            {auth.error && (
+          firebasePasswordMode ? (
+            <FirebasePasswordLogin
+              language={language}
+              onSignedIn={() => auth.refresh()}
+            />
+          ) : (
+            <section className="admin-access admin-panel">
+              <ShieldCheck size={36} />
+              <h2>{t("loginTitle")}</h2>
+              <p>{auth.error ? t("unavailable") : t("loginHint")}</p>
               <button
-                className="admin-text-action"
-                onClick={() => void auth.refresh()}
+                className="button button-orange"
+                onClick={() => startLogin()}
               >
-                {t("retry")}
+                {t("login")}
               </button>
-            )}
-          </section>
+              {auth.error && (
+                <button
+                  className="admin-text-action"
+                  onClick={() => void auth.refresh()}
+                >
+                  {t("retry")}
+                </button>
+              )}
+            </section>
+          )
         ) : auth.user.role !== "admin" && auth.user.role !== "staff" ? (
           <section className="admin-access admin-panel">
             <ShieldCheck size={36} />
@@ -303,7 +313,9 @@ export default function Admin() {
                       <button
                         className="admin-text-action"
                         onClick={() =>
-                          sessionError ? startLogin() : void list.refetch()
+                          sessionError && !firebasePasswordMode
+                            ? startLogin()
+                            : void auth.refresh()
                         }
                       >
                         {t(sessionError ? "login" : "retry")}

@@ -66,6 +66,11 @@ function adminRequestHeaders(init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   if (init.method && init.method !== "GET")
     headers.set("X-LoomLink-Admin", "1");
+  if (
+    typeof window !== "undefined" &&
+    window.__MANUS_CONFIG__?.authProvider === "firebase-password"
+  )
+    return headers;
   try {
     const prefix = `${APP_SESSION_COOKIE}=`;
     const pair = sessionStorage
