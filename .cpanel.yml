@@ -1,7 +1,5 @@
 ---
 deployment:
   tasks:
-    # cPanel Git reads this file from the repository root, not the Node.js Application Root.
-    # This repository already contains the app in production/; restart the existing Passenger app only.
-    - /bin/mkdir -p "$HOME/repositories/loomlink/production/tmp"
-    - /usr/bin/touch "$HOME/repositories/loomlink/production/tmp/restart.txt"
+    # Keep cPanel Git deployment inert until the production cutover is explicitly verified.
+    - /bin/echo "MarketMate cPanel deployment is disabled; no files copied or app restarted."
