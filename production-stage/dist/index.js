@@ -199,6 +199,56 @@ var _db = null;
 function isDatabaseConfigured() {
   return Boolean(process.env.DATABASE_URL || process.env.DRIZZLE_DATABASE_URL);
 }
+var safeDatabaseErrorCodes = /* @__PURE__ */ new Set([
+  "ER_ACCESS_DENIED_ERROR",
+  "ER_ACCESS_DENIED_NO_PASSWORD_ERROR",
+  "ER_BAD_DB_ERROR",
+  "ER_BAD_HOST_ERROR",
+  "ER_CON_COUNT_ERROR",
+  "ER_DBACCESS_DENIED_ERROR",
+  "ER_HANDSHAKE_ERROR",
+  "ER_HOST_IS_BLOCKED",
+  "ER_HOST_NOT_PRIVILEGED",
+  "ER_NOT_SUPPORTED_AUTH_MODE",
+  "ER_PLUGIN_IS_NOT_LOADED",
+  "ER_SERVER_SHUTDOWN",
+  "ER_TOO_MANY_USER_CONNECTIONS",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "EPIPE",
+  "ENOTFOUND",
+  "ERR_INVALID_URL",
+  "ETIMEDOUT",
+  "PROTOCOL_CONNECTION_LOST",
+  "PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR"
+]);
+function getDatabaseErrorCode(error) {
+  let current = error;
+  const seen = /* @__PURE__ */ new Set();
+  let code = null;
+  for (let depth = 0; depth < 6; depth++) {
+    if (!current || typeof current !== "object" || seen.has(current)) break;
+    seen.add(current);
+    const { code: candidate, cause } = current;
+    if (typeof candidate === "string" && safeDatabaseErrorCodes.has(candidate)) {
+      code = candidate;
+    }
+    current = cause;
+  }
+  return code ?? "UNKNOWN";
+}
+var lastLoggedDatabaseError = null;
+function logDatabaseFailure(stage, error) {
+  const code = getDatabaseErrorCode(error);
+  const now = Date.now();
+  if (lastLoggedDatabaseError?.code === code && now - lastLoggedDatabaseError.at < 6e4) {
+    return;
+  }
+  lastLoggedDatabaseError = { code, at: now };
+  console.warn(`[Database] ${stage} failed; code=${code}`);
+}
 async function getDb() {
   if (_db) return _db;
   const connectionString = process.env.DATABASE_URL || process.env.DRIZZLE_DATABASE_URL;
@@ -215,8 +265,8 @@ async function getDb() {
     });
     _db = drizzle(_pool);
     return _db;
-  } catch {
-    console.warn("[Database] Failed to initialize the connection pool");
+  } catch (error) {
+    logDatabaseFailure("Connection pool initialization", error);
     _pool = null;
     _db = null;
     return null;
@@ -255,8 +305,13 @@ async function retryRead(operation) {
 async function pingDatabase() {
   const db = await getDb();
   if (!db) return false;
-  await retryRead(() => db.execute(sql`select 1`));
-  return true;
+  try {
+    await retryRead(() => db.execute(sql`select 1`));
+    return true;
+  } catch (error) {
+    logDatabaseFailure("Health check", error);
+    throw error;
+  }
 }
 async function upsertUser(user) {
   if (!user.openId) {

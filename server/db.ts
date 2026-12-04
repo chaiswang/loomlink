@@ -11,6 +11,68 @@ export function isDatabaseConfigured() {
   return Boolean(process.env.DATABASE_URL || process.env.DRIZZLE_DATABASE_URL);
 }
 
+const safeDatabaseErrorCodes = new Set([
+  "ER_ACCESS_DENIED_ERROR",
+  "ER_ACCESS_DENIED_NO_PASSWORD_ERROR",
+  "ER_BAD_DB_ERROR",
+  "ER_BAD_HOST_ERROR",
+  "ER_CON_COUNT_ERROR",
+  "ER_DBACCESS_DENIED_ERROR",
+  "ER_HANDSHAKE_ERROR",
+  "ER_HOST_IS_BLOCKED",
+  "ER_HOST_NOT_PRIVILEGED",
+  "ER_NOT_SUPPORTED_AUTH_MODE",
+  "ER_PLUGIN_IS_NOT_LOADED",
+  "ER_SERVER_SHUTDOWN",
+  "ER_TOO_MANY_USER_CONNECTIONS",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "EPIPE",
+  "ENOTFOUND",
+  "ERR_INVALID_URL",
+  "ETIMEDOUT",
+  "PROTOCOL_CONNECTION_LOST",
+  "PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR",
+]);
+
+export function getDatabaseErrorCode(error: unknown) {
+  let current = error;
+  const seen = new Set<object>();
+  let code: string | null = null;
+
+  for (let depth = 0; depth < 6; depth++) {
+    if (!current || typeof current !== "object" || seen.has(current)) break;
+    seen.add(current);
+    const { code: candidate, cause } = current as {
+      code?: unknown;
+      cause?: unknown;
+    };
+    if (typeof candidate === "string" && safeDatabaseErrorCodes.has(candidate)) {
+      code = candidate;
+    }
+    current = cause;
+  }
+
+  return code ?? "UNKNOWN";
+}
+
+let lastLoggedDatabaseError: { code: string; at: number } | null = null;
+
+function logDatabaseFailure(stage: string, error: unknown) {
+  const code = getDatabaseErrorCode(error);
+  const now = Date.now();
+  if (
+    lastLoggedDatabaseError?.code === code &&
+    now - lastLoggedDatabaseError.at < 60_000
+  ) {
+    return;
+  }
+  lastLoggedDatabaseError = { code, at: now };
+  console.warn(`[Database] ${stage} failed; code=${code}`);
+}
+
 // Lazily initialize so tooling can run without a configured database. MySQL
 // closes idle connections after roughly 340 seconds, so keep this pool shorter.
 export async function getDb() {
@@ -31,8 +93,8 @@ export async function getDb() {
     });
     _db = drizzle(_pool);
     return _db;
-  } catch {
-    console.warn("[Database] Failed to initialize the connection pool");
+  } catch (error) {
+    logDatabaseFailure("Connection pool initialization", error);
     _pool = null;
     _db = null;
     return null;
@@ -78,8 +140,13 @@ export async function retryRead<T>(operation: () => Promise<T>): Promise<T> {
 export async function pingDatabase() {
   const db = await getDb();
   if (!db) return false;
-  await retryRead(() => db.execute(sql`select 1`));
-  return true;
+  try {
+    await retryRead(() => db.execute(sql`select 1`));
+    return true;
+  } catch (error) {
+    logDatabaseFailure("Health check", error);
+    throw error;
+  }
 }
 
 export async function closeDb() {

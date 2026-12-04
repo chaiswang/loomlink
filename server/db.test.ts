@@ -1,11 +1,40 @@
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { describe, expect, it, vi } from "vitest";
-import { retryRead } from "./db";
+import { getDatabaseErrorCode, retryRead } from "./db";
 
 const connectionError = (code: string) =>
   Object.assign(new Error("Connection interrupted"), { code });
 const wrappedError = (cause: Error) =>
   new DrizzleQueryError("select 1", [], cause);
+
+describe("safe database error code extraction", () => {
+  it("returns the deepest sanitized driver code", () => {
+    const error = Object.assign(new Error("Wrapper details"), {
+      code: "DRIZZLE_QUERY_ERROR",
+      cause: wrappedError(connectionError("ER_ACCESS_DENIED_ERROR")),
+    });
+
+    expect(getDatabaseErrorCode(error)).toBe("ER_ACCESS_DENIED_ERROR");
+  });
+
+  it("rejects unsafe codes and never returns error text", () => {
+    const unrecognized = Object.assign(new Error("private connection details"), {
+      code: "SAFE_BUT_NOT_A_DRIVER_CODE",
+    });
+    const error = Object.assign(new Error("private connection details"), {
+      code: "ER_ACCESS_DENIED_ERROR\nprivate details",
+    });
+
+    expect(getDatabaseErrorCode(unrecognized)).toBe("UNKNOWN");
+    expect(getDatabaseErrorCode(error)).toBe("UNKNOWN");
+  });
+
+  it("returns UNKNOWN when there is no driver code", () => {
+    expect(getDatabaseErrorCode(new Error("private connection details"))).toBe(
+      "UNKNOWN"
+    );
+  });
+});
 
 // These tests never initialize a pool or connect to the shared database.
 describe("read-only connection retry", () => {
