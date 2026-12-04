@@ -1,5 +1,27 @@
 ---
 deployment:
   tasks:
-    # Keep cPanel Git deployment inert until the production cutover is explicitly verified.
-    - /bin/echo "MarketMate cPanel deployment is disabled; no files copied or app restarted."
+    # In-place deployment: this app already lives inside the cPanel Git checkout.
+    # Install/update runtime dependencies through the stage2 Node.js environment first.
+    # No copy, build, migration, environment change, or production restart is performed.
+    - |
+      /bin/bash -eu -c '
+      fail() { printf "%s\n" "Stage2 deployment blocked: $*" >&2; exit 1; }
+      APP_ROOT=/home/ztcpszw1/repositories/loomlink/production-stage
+      cd -P "$APP_ROOT"
+      test "$(pwd -P)" = "$APP_ROOT" || fail "Unexpected application root."
+      for file in app.js package.json package-lock.json check-env.cjs STAGING-BASE-PATH.txt dist/index.js dist/package.json dist/public/index.html dist/public/manifest.json dist/public/manifest.webmanifest dist/public/service-worker.js dist/public/offline.html dist/public/brand/marketmate-app-icon-192.png dist/public/brand/marketmate-app-icon-512.png; do
+        test -f "$file" && test -s "$file" && test ! -L "$file" || fail "Missing, empty, or symlinked staging artifact: $file"
+      done
+      grep -Fq "This package is built only for /marketmate-stage2/." STAGING-BASE-PATH.txt || fail "Incorrect staging base-path marker."
+      grep -Fq "MARKETMATE_BASE_PATH = \"/marketmate-stage2\";" app.js || fail "Startup file is not configured for stage2."
+      test -d node_modules || fail "Install dependencies in the stage2 Node.js environment before deployment."
+      test ! -L tmp || fail "tmp must not be a symbolic link."
+      mkdir -p tmp
+      test ! -L tmp/restart.txt || fail "restart.txt must not be a symbolic link."
+      if test -e tmp/restart.txt; then
+        test -f tmp/restart.txt || fail "restart.txt must be a regular file."
+      fi
+      touch tmp/restart.txt
+      printf "%s\n" "Stage2 restart requested for /marketmate-stage2 only; Passenger applies it on a subsequent request. Check /marketmate-stage2/api/health separately."
+      '

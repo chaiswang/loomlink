@@ -263,3 +263,10 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [ ] ตั้ง Firebase project/provider/web config/service-account credential ผ่าน console และ cPanel โดยไม่ส่ง password/private key ในแชต; ให้เจ้าของสร้างและยืนยันบัญชี `inthachone@gmail.com` พร้อมตั้งรหัสผ่านเอง; provision UID/role แล้วทดสอบ real login/logout/Admin/Staff guards ก่อนกล่าวว่าพร้อมใช้งานจริง.
 - [x] ผ่าน `pnpm check`, `pnpm test` (31 files / 226 tests), `pnpm build`, `pnpm build:cpanel:stage`, Prettier check และ `git diff --check`; independent read-only security review ไม่พบ blocker. ยืนยัน Firebase Admin/provisioning อยู่เฉพาะ staging และ `production/` ไม่เปลี่ยน.
 - [x] Push commit `11418cc` ไป `origin/main` ตามที่ผู้ใช้อนุญาต; ไม่มี Publish/Deploy. Storage round-trip และ staging rollback ยังต้องผ่านแยกก่อน cutover.
+
+## cPanel deployment tasks — เฉพาะ stage2 (4 ธันวาคม 2026)
+
+- [x] เปลี่ยน `.cpanel.yml` จาก no-op เป็น deployment แบบ in-place สำหรับ `/home/ztcpszw1/repositories/loomlink/production-stage` และ URL `/marketmate-stage2` เท่านั้น; ตรวจ staging artifacts และ dependencies ก่อนสร้าง Passenger restart marker เฉพาะแอปนี้. ไม่ copy/build ทับ `production/`, ไม่เปลี่ยน environment, DB, DNS หรือ document root และไม่รัน migration/seed/account provisioning.
+- [x] ปรับต้นแบบคู่มือและ `production-stage/CPANEL-SETUP.md` ให้ตรงกับ task ใหม่; ตรวจ YAML/shell และ guard ใน sandbox ครบแล้วเพื่อส่ง GitHub ตามสิทธิ์เดิม. ไม่กด cPanel Deploy ในคำขอนี้; HTTP 503/database unavailable และ staging acceptance gates ยังไม่ถือว่าผ่าน.
+
+หลักฐาน: PyYAML อ่าน deployment.tasks เป็น shell string เดียว, `bash -n` และ Prettier ผ่าน; ตรวจ artifact จริง 14 ไฟล์และ base-path marker ผ่าน; fixture 13 กรณีผ่าน รวม missing/empty/symlinked artifacts, marker/startup ผิด, dependencies หาย, app/tmp/restart symlink และ restart ที่เป็น directory. ทุกกรณีตรวจว่า production sentinel ไม่เปลี่ยน; `production/` ใน repository ไม่มี diff และ restart marker ถูก ignore อยู่แล้ว. ไม่รัน task ด้วย cPanel path จริง, ไม่ build ใหม่, ไม่แตะ secrets/DB และไม่ restart cPanel.
