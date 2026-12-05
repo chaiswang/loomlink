@@ -18,6 +18,11 @@ import {
   authenticateFirebaseRequest,
   isFirebasePasswordMode,
 } from "./firebaseAuth";
+import {
+  authenticateLocalAdminRequest,
+  isLocalAdminMode,
+} from "./localAdminAuth";
+import type { LocalAdminIdentity } from "@shared/adminPermissions";
 import type {
   ExchangeTokenRequest,
   ExchangeTokenResponse,
@@ -270,6 +275,9 @@ class SDKServer {
   }
 
   async authenticateRequest(req: Request): Promise<AuthenticatedUser> {
+    if (isLocalAdminMode()) {
+      return authenticateLocalAdminRequest(req);
+    }
     if (isFirebasePasswordMode()) {
       return authenticateFirebaseRequest(req);
     }
@@ -351,6 +359,7 @@ const CRON_OPEN_ID_PREFIX = "cron_";
 
 /** Result of `sdk.authenticateRequest`. Cron callbacks set `isCron=true` and `taskUid`; see `the Webdev skill references/scheduled-work.md`. */
 export type AuthenticatedUser = User & {
+  localAdmin?: LocalAdminIdentity;
   taskUid?: string;
   isCron?: boolean;
 };

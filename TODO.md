@@ -270,3 +270,19 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [x] ปรับต้นแบบคู่มือและ `production-stage/CPANEL-SETUP.md` ให้ตรงกับ task ใหม่; ตรวจ YAML/shell และ guard ใน sandbox ครบแล้วเพื่อส่ง GitHub ตามสิทธิ์เดิม. ไม่กด cPanel Deploy ในคำขอนี้; HTTP 503/database unavailable และ staging acceptance gates ยังไม่ถือว่าผ่าน.
 
 หลักฐาน: PyYAML อ่าน deployment.tasks เป็น shell string เดียว, `bash -n` และ Prettier ผ่าน; ตรวจ artifact จริง 14 ไฟล์และ base-path marker ผ่าน; fixture 13 กรณีผ่าน รวม missing/empty/symlinked artifacts, marker/startup ผิด, dependencies หาย, app/tmp/restart symlink และ restart ที่เป็น directory. ทุกกรณีตรวจว่า production sentinel ไม่เปลี่ยน; `production/` ใน repository ไม่มี diff และ restart marker ถูก ignore อยู่แล้ว. ไม่รัน task ด้วย cPanel path จริง, ไม่ build ใหม่, ไม่แตะ secrets/DB และไม่ restart cPanel.
+
+
+## Username/Password Admin และสิทธิ์รายบัญชี — Stage 2 เท่านั้น (อนุมัติ 5 ธันวาคม 2026)
+
+- [x] เพิ่ม auth provider `username-password` ที่เปิดได้เฉพาะ `/marketmate-stage2`; Production และ default Manus OAuth คงเดิม. Admin Login รับ username/password ไม่ใช่อีเมล. เก็บ salted password hash เท่านั้น; ตั้ง session cookie แบบ secure/HttpOnly ที่จำกัด path; ตรวจ session, CSRF และ rate limiting ฝั่ง server.
+- [x] เพิ่มหน้า setup ใช้ครั้งเดียวก่อนสร้าง Super Admin เท่านั้น; ใช้ username `ztcpszw1_mangostorelao` ตรงตัว และให้เจ้าของกรอกรหัสผ่านเองใน Stage 2 โดยไม่ส่งผ่าน chat. บังคับ one-time server token, ปิด setup หลังสร้างบัญชี และป้องกันการสร้าง/ยึด Super Admin ซ้ำ.
+- [x] เพิ่ม permission model ต่อบัญชี: Orders ดู/ตรวจการชำระ/จัดการ fulfillment และ shipping; Products ดู/เพิ่ม/แก้ไข/ลบ; User Accounts ดู/สร้าง/ตั้งหรือรีเซ็ตรหัสผ่าน/แก้สิทธิ์/deactivate. Super Admin ได้ทุกสิทธิ์; บัญชีอื่นได้รับเฉพาะสิทธิ์ที่กำหนด; ตรวจทุก API ฝั่ง backend.
+- [x] เพิ่ม Admin UI สำหรับจัดการ user/permissions; การลบทำเป็น deactivate เพื่อรักษา order/audit history. ป้องกันการลบตัวเองและการลบ/ลดสิทธิ์ Super Admin คนสุดท้าย; การสร้าง user ใหม่ให้ตั้ง temporary password และบังคับเปลี่ยนเมื่อเข้าใช้ครั้งแรก.
+- [x] เพิ่ม additive migration และ staging-only migration packaging/guard; รักษาบัญชีและข้อมูลเดิม; ยังไม่รัน live migration, bootstrap หรือ Deploy จนกว่าจะยืนยัน staging DB/host/grants และ health พร้อมตามขั้นตอนแยก.
+- [ ] เพิ่ม tests ครอบคลุม username normalization/uniqueness, password hashing/login, rate limiting, one-time bootstrap, session/CSRF, role/permission enforcement, account deactivation, last-Super-Admin safeguards และ regression ว่า production/default Manus auth ไม่เปลี่ยน. Build และทดสอบเฉพาะ `production-stage/`; ยืนยัน `production/` ไม่เปลี่ยนและรายงาน blocker live `503` แยกชัดเจน.
+
+### หลักฐานรอบเตรียมโค้ด (ยังไม่เปิดใช้บน cPanel)
+
+โค้ด frontend/backend, one-time setup, granular API guards และ staging-only additive migration บรรจุแล้ว. TypeScript ผ่าน; full mock/unit/loopback-HTTP suite ผ่าน 42 ไฟล์ / 295 tests หลัง regression สุดท้าย และ `pnpm build:cpanel:stage` ผ่าน. Read-only security review พบ non-Super deactivate target ที่มีสิทธิ์สูงกว่า จึงเพิ่ม target-scope guard ฝั่ง backend/UI และ regression. Root migration journal, `.cpanel.yml`, Dark Mode/PWA assets เดิม และทุกไฟล์ใน `production/` ไม่เปลี่ยน (ตรวจ checksum ก่อน/หลัง build). ไม่มีการเรียก migration/seed/สร้างบัญชี/เขียนข้อมูล/Restart/Deploy บน cPanel.
+
+สิ่งที่ยังค้างสำหรับการเปิดใช้จริง: ตรวจ DB health ใหม่หลัง restart (ผลล่าสุดเดิมคือ 503 ก่อน restart), ยืนยัน staging isolation และสิทธิ์ DDL สำหรับ migration, ตั้ง local auth provider/public origin และ secret อิสระใน Stage 2, สำรองและอนุมัติ migration/restart/deploy แยก แล้วเจ้าของทำ setup และทดสอบ login/logout/permissions/storage จริง. ชื่อ DB ของ local runtime ถูกล็อกตรงตัวเป็น `ztcpszw1_marketmate_stage`; username ของ Super Admin เป็นบัญชีแอปคนละส่วนกับ MySQL.

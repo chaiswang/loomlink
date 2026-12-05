@@ -69,6 +69,54 @@ describe("cPanel preparation safety", () => {
       "MARKETMATE_PUBLIC_ORIGIN: expected an HTTPS origin without path or credentials"
     );
   });
+  it("requires independent local auth secrets, HTTPS origin and a staging database only", () => {
+    const local: NodeJS.ProcessEnv = {
+      ...valid,
+      DATABASE_URL: "mysql://unit:fake@127.0.0.1:1/ztcpszw1_marketmate_stage",
+      MARKETMATE_AUTH_PROVIDER: "username-password",
+      MARKETMATE_BASE_PATH: "/marketmate-stage2",
+      MARKETMATE_PUBLIC_ORIGIN: "https://marketmate.la",
+      APP_ADMIN_SESSION_SECRET: "s".repeat(40),
+      APP_ADMIN_SETUP_TOKEN: "t".repeat(40),
+    };
+    delete local.MANUS_OAUTH_API_URL;
+    delete local.MANUS_OAUTH_PORTAL_URL;
+    expect(validateEnvironment(local, "22.12.0")).toEqual([]);
+    expect(
+      validateEnvironment({ ...local, MARKETMATE_BASE_PATH: "/" }, "22.12.0")
+    ).toContain(
+      "MARKETMATE_AUTH_PROVIDER: username-password is allowed only at /marketmate-stage2"
+    );
+    expect(
+      validateEnvironment(
+        {
+          ...local,
+          DATABASE_URL: "mysql://unit:fake@127.0.0.1/marketmate_prod_stage",
+        },
+        "22.12.0"
+      )
+    ).toContain(
+      "DATABASE_URL: username-password requires exact Stage 2 database ztcpszw1_marketmate_stage (including any Drizzle alias)"
+    );
+    expect(
+      validateEnvironment(
+        { ...local, APP_ADMIN_SETUP_TOKEN: local.APP_ADMIN_SESSION_SECRET },
+        "22.12.0"
+      )
+    ).toContain(
+      "APP_ADMIN_SETUP_TOKEN: must differ from session signing secret"
+    );
+    const errors = validateEnvironment(
+      {
+        ...local,
+        APP_ADMIN_SESSION_SECRET: "SHORT_SECRET",
+        MARKETMATE_PUBLIC_ORIGIN: "http://marketmate.la",
+      },
+      "22.12.0"
+    );
+    expect(errors.join("\n")).not.toContain("SHORT_SECRET");
+    expect(errors.length).toBe(2);
+  });
   it("does not expose invalid secret values in errors", () => {
     const errors = validateEnvironment(
       {
@@ -83,12 +131,21 @@ describe("cPanel preparation safety", () => {
     expect(errors.join("\n")).not.toContain("SECRET");
     expect(errors.join("\n")).not.toContain("socket-or-secret");
   });
-  it("allows only a no-op cPanel task, no copy/build/restart target", () => {
+  it("limits the existing cPanel task to a guarded stage2 Passenger restart", () => {
     const yaml = fs.readFileSync(path.join(root, ".cpanel.yml"), "utf8");
     const tasks = yaml.split("\n").filter(line => /^\s+- /.test(line));
     expect(tasks).toHaveLength(1);
-    expect(tasks[0]).toMatch(/- \/bin\/echo /);
-    expect(tasks[0]).not.toContain("/home/");
+    expect(tasks[0]).toBe("    - |");
+    expect(yaml).toContain(
+      "APP_ROOT=/home/ztcpszw1/repositories/loomlink/production-stage"
+    );
+    expect(yaml).toContain('test "$(pwd -P)" = "$APP_ROOT"');
+    expect(yaml).toContain("touch tmp/restart.txt");
+    expect(yaml).toContain("test ! -L tmp/restart.txt");
+    expect(yaml).not.toMatch(
+      /(?:pnpm|npm) (?:run|ci|install)|\brsync\b|\bcp\s+-|db:migrate|db:seed/
+    );
+    expect(yaml).not.toMatch(/APP_ROOT=.*\/production\s/);
   });
   it("keeps production serving out of dev-only Vite and makes external storage opt-in", () => {
     const bootstrap = fs.readFileSync(
@@ -266,6 +323,31 @@ describe("cPanel preparation safety", () => {
     ).not.toContain(secret);
   });
 
+  it("overlays the local admin migration only in the staging artifact", () => {
+    const rootJournal = JSON.parse(
+      fs.readFileSync(path.join(root, "drizzle/meta/_journal.json"), "utf8")
+    );
+    const stageJournal = JSON.parse(
+      fs.readFileSync(
+        path.join(root, "production-stage/drizzle/meta/_journal.json"),
+        "utf8"
+      )
+    );
+    expect(
+      rootJournal.entries.some(
+        (entry: { tag: string }) => entry.tag === "0003_local_admin"
+      )
+    ).toBe(false);
+    expect(stageJournal.entries.at(-1).tag).toBe("0003_local_admin");
+    expect(
+      fs.existsSync(
+        path.join(root, "production-stage/drizzle/0003_local_admin.sql")
+      )
+    ).toBe(true);
+    expect(
+      fs.existsSync(path.join(root, "production/drizzle/0003_local_admin.sql"))
+    ).toBe(false);
+  });
   it("fails Firebase UID provisioning closed without exact staging and explicit account/role arguments", () => {
     const runner = path.join(root, "deploy/cpanel/provision-firebase-user.cjs");
     const secret = "FIREBASE_PROVISION_TEST_SECRET_DO_NOT_PRINT";

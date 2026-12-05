@@ -68,7 +68,8 @@ function adminRequestHeaders(init: RequestInit = {}) {
     headers.set("X-LoomLink-Admin", "1");
   if (
     typeof window !== "undefined" &&
-    window.__MANUS_CONFIG__?.authProvider === "firebase-password"
+    (window.__MANUS_CONFIG__?.authProvider === "firebase-password" ||
+      window.__MANUS_CONFIG__?.authProvider === "username-password")
   )
     return headers;
   try {
@@ -94,6 +95,7 @@ export async function adminApi<T>(
     ...init,
     headers,
     credentials: "include",
+    cache: "no-store",
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));

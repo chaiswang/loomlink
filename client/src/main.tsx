@@ -8,6 +8,7 @@ import "./lib/pwaLaunchSplash";
 import App from "./App";
 import { startLogin } from "./const";
 import { APP_BASE_PATH, APP_SESSION_COOKIE, appPath } from "./lib/appPath";
+import { isLocalAdminClientMode } from "./lib/localAdmin";
 import "./index.css";
 import "./dark-mode.css";
 
@@ -35,6 +36,7 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
 
   if (!isUnauthorized) return;
   if (window.__MANUS_CONFIG__?.authProvider === "firebase-password") return;
+  if (isLocalAdminClientMode()) return;
 
   startLogin();
 };
@@ -61,7 +63,10 @@ const trpcClient = trpc.createClient({
       url: appPath("api/trpc"),
       transformer: superjson,
       headers() {
-        if (window.__MANUS_CONFIG__?.authProvider === "firebase-password")
+        if (
+          window.__MANUS_CONFIG__?.authProvider === "firebase-password" ||
+          isLocalAdminClientMode()
+        )
           return {};
         // Preview auto-login fallback: when the browser blocks iframe cookies
         // (Safari ITP / private browsing / WebView), the runtime mirrors the

@@ -230,6 +230,29 @@ if (staging) {
   await cp(path.join(root, "drizzle"), path.join(output, "drizzle"), {
     recursive: true,
   });
+  // Local admin tables are additive but belong ONLY to the staging journal.
+  // The root/production migration history deliberately stays unchanged.
+  const localTag = "0003_local_admin";
+  await cp(
+    path.join(root, "drizzle/staging", `${localTag}.sql`),
+    path.join(output, "drizzle", `${localTag}.sql`)
+  );
+  await rm(path.join(output, "drizzle/staging"), {
+    recursive: true,
+    force: true,
+  });
+  const journalPath = path.join(output, "drizzle/meta/_journal.json");
+  const journal = JSON.parse(await readFile(journalPath, "utf8"));
+  if (journal.entries.some(entry => entry.tag === localTag))
+    throw new Error("Local admin migration must not appear in root journal");
+  journal.entries.push({
+    idx: journal.entries.length,
+    version: "5",
+    when: 1796446800000,
+    tag: localTag,
+    breakpoints: true,
+  });
+  await writeFile(journalPath, JSON.stringify(journal, null, 2) + "\n");
 }
 await cp(
   path.join(root, "docs", "cpanel-deployment.md"),
@@ -243,7 +266,7 @@ await writeFile(
 await writeFile(
   path.join(output, "PREPARATION-ONLY.txt"),
   staging
-    ? "Staging package only. This does not change the production root. Review the app URL, Firebase provider configuration, any Firebase email redirect domains, and target staging database before restart or schema migration. Manus OAuth callback allowlisting is not used in Firebase password mode. The migration runner rejects production-like database-name tokens and requires the exact database name as an explicit confirmation, but this does not prove staging isolation; independently verify the target is separate from production in cPanel first. No seed, admin grant, order or payment report is included.\n"
+    ? "Staging package only. This does not change the production root. Username/password is opt-in: review docs, independent signing/setup secrets, the app URL and target staging database before migration or restart. Firebase remains an alternative only when explicitly selected. The migration runner requires exact staging-name confirmation; independently verify database isolation in cPanel. Local admin migration creates a one-time setup lock, never a user/account/password. No seed, admin grant, order or payment report is included. NOT deployed.\n"
     : "Prepared locally. NOT deployed. Requires hosting capability checks, supported OAuth/storage credentials, data migration planning, and explicit owner authorization before activation. No .env or node_modules are included.\n"
 );
 console.log(`cPanel Application Manager root prepared: ${output}`);

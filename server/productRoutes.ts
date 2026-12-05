@@ -8,6 +8,12 @@ import { HttpError } from "../shared/_core/errors";
 import type { AuthenticatedUser } from "./_core/sdk";
 import { sdk } from "./_core/sdk";
 import { isDatabaseConfigured } from "./db";
+import type { AdminPermission } from "../shared/adminPermissions";
+import { LocalAdminError } from "./localAdminRepository";
+import {
+  adminPermissionAllowed,
+  localAdminMutationOriginAllowed,
+} from "./adminAuthorization";
 import {
   decodeUploadFileName,
   MAX_PRODUCT_IMAGE_BYTES,
@@ -45,40 +51,50 @@ function sendThrownError(res: Response, error: unknown) {
   sendError(res, 500, "INTERNAL_ERROR");
 }
 
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  res.set("Cache-Control", "no-store");
-  void sdk
-    .authenticateRequest(req)
-    .then(user => {
-      if (user.role !== "admin") {
-        sendError(res, 403, "ADMIN_REQUIRED");
-        return;
-      }
-      (req as AdminRequest).loomLinkAdmin = user;
-      next();
-    })
-    .catch(error => {
-      if (error instanceof HttpError && error.statusCode === 403) {
-        if (
-          error.message === "Invalid session cookie" ||
-          error.message === "User not found"
-        ) {
-          sendError(res, 401, "AUTHENTICATION_REQUIRED");
-        } else if (error.message === "Failed to sync user info") {
-          sendError(res, 503, "AUTHENTICATION_UNAVAILABLE");
-        } else {
-          sendError(res, 403, "ADMIN_REQUIRED");
+function requireAdmin(permission: AdminPermission | AdminPermission[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    res.set("Cache-Control", "no-store");
+    void sdk
+      .authenticateRequest(req)
+      .then(user => {
+        if (!adminPermissionAllowed(user, permission)) {
+          sendError(
+            res,
+            403,
+            user.localAdmin ? "PERMISSION_DENIED" : "ADMIN_REQUIRED"
+          );
+          return;
         }
-        return;
-      }
-      sendError(
-        res,
-        isDatabaseConfigured() ? 503 : 401,
-        isDatabaseConfigured()
-          ? "DATABASE_UNAVAILABLE"
-          : "AUTHENTICATION_REQUIRED"
-      );
-    });
+        (req as AdminRequest).loomLinkAdmin = user;
+        next();
+      })
+      .catch(error => {
+        if (error instanceof LocalAdminError) {
+          sendError(res, error.status, error.code);
+          return;
+        }
+        if (error instanceof HttpError && error.statusCode === 403) {
+          if (
+            error.message === "Invalid session cookie" ||
+            error.message === "User not found"
+          ) {
+            sendError(res, 401, "AUTHENTICATION_REQUIRED");
+          } else if (error.message === "Failed to sync user info") {
+            sendError(res, 503, "AUTHENTICATION_UNAVAILABLE");
+          } else {
+            sendError(res, 403, "ADMIN_REQUIRED");
+          }
+          return;
+        }
+        sendError(
+          res,
+          isDatabaseConfigured() ? 503 : 401,
+          isDatabaseConfigured()
+            ? "DATABASE_UNAVAILABLE"
+            : "AUTHENTICATION_REQUIRED"
+        );
+      });
+  };
 }
 
 function currentAdmin(req: Request) {
@@ -94,6 +110,10 @@ function requireAdminMutationHeader(
 ) {
   if (req.get("X-LoomLink-Admin") !== "1") {
     sendError(res, 403, "CSRF_HEADER_REQUIRED");
+    return;
+  }
+  if (!localAdminMutationOriginAllowed(req)) {
+    sendError(res, 403, "CSRF_REQUIRED");
     return;
   }
   next();
@@ -153,7 +173,7 @@ function productIdFromRequest(req: Request) {
 export function registerProductRoutes(app: Express) {
   app.get(
     "/api/admin/products",
-    requireAdmin,
+    requireAdmin("products.view"),
     asyncRoute(async (_req, res) => {
       const products = await listAdminProducts();
       res.json({ products });
@@ -162,7 +182,7 @@ export function registerProductRoutes(app: Express) {
 
   app.post(
     "/api/admin/products",
-    requireAdmin,
+    requireAdmin("products.create"),
     requireAdminMutationHeader,
     parseJsonBody,
     asyncRoute(async (req, res) => {
@@ -176,7 +196,7 @@ export function registerProductRoutes(app: Express) {
 
   app.patch(
     "/api/admin/products/:id",
-    requireAdmin,
+    requireAdmin("products.edit"),
     requireAdminMutationHeader,
     parseJsonBody,
     asyncRoute(async (req, res) => {
@@ -192,18 +212,18 @@ export function registerProductRoutes(app: Express) {
 
   app.delete(
     "/api/admin/products/:id",
-    requireAdmin,
+    requireAdmin("products.delete"),
     requireAdminMutationHeader,
     asyncRoute(async (req, res) => {
       const id = productIdFromRequest(req);
-      await softDeleteProduct(id);
+      await softDeleteProduct(id, currentAdmin(req).openId);
       res.status(204).end();
     })
   );
 
   app.post(
     "/api/admin/product-images",
-    requireAdmin,
+    requireAdmin(["products.create", "products.edit"]),
     requireAdminMutationHeader,
     parseRawImageBody,
     asyncRoute(async (req, res) => {

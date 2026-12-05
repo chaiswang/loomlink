@@ -4,6 +4,12 @@ import { productImages, products, type Product } from "../drizzle/schema";
 import type { Language } from "../shared/i18n";
 import type { Product as PublicProduct } from "../shared/shop";
 import { getDb, retryRead } from "./db";
+import { isLocalAdminMode } from "./_core/localAdminAuth";
+import {
+  assertLocalPermissionInTransaction,
+  LocalAdminError,
+} from "./localAdminRepository";
+import type { AdminPermission } from "../shared/adminPermissions";
 import {
   ProductApiError,
   type ProductInput,
@@ -76,6 +82,36 @@ async function database() {
   const db = await getDb();
   if (!db) throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
   return db;
+}
+
+type ProductDb = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+type ProductTransaction = Parameters<
+  Parameters<ProductDb["transaction"]>[0]
+>[0];
+async function checkLocalPermission(
+  tx: ProductTransaction,
+  openId: string,
+  permission: AdminPermission
+) {
+  try {
+    await assertLocalPermissionInTransaction(tx, openId, permission);
+  } catch (error) {
+    if (error instanceof LocalAdminError)
+      throw new ProductApiError(error.status, error.code);
+    throw error;
+  }
+}
+async function localProductWrite<T>(
+  db: ProductDb,
+  openId: string,
+  permission: AdminPermission,
+  operation: (connection: ProductDb | ProductTransaction) => Promise<T>
+): Promise<T> {
+  if (!isLocalAdminMode()) return operation(db);
+  return db.transaction(async tx => {
+    await checkLocalPermission(tx, openId, permission);
+    return operation(tx);
+  });
 }
 
 async function requireProduct(
@@ -155,18 +191,26 @@ export async function createProduct(input: ProductInput, adminOpenId: string) {
     if (input.published && !input.imageKey) {
       throw new ProductApiError(400, "PUBLISHED_PRODUCT_REQUIRES_IMAGE");
     }
-    await assertImageAllowed(db, input.imageKey, adminOpenId);
-    const id = randomUUID();
-    const now = new Date();
-    await db.insert(products).values({
-      id,
-      ...input,
-      isSample: false,
-      createdAt: now,
-      updatedAt: now,
-    });
-    const product = await requireProduct(db, id);
-    return toAdminProduct(product);
+    return await localProductWrite(
+      db,
+      adminOpenId,
+      "products.create",
+      async connection => {
+        await assertImageAllowed(connection, input.imageKey, adminOpenId);
+        const id = randomUUID();
+        const now = new Date();
+        await connection
+          .insert(products)
+          .values({
+            id,
+            ...input,
+            isSample: false,
+            createdAt: now,
+            updatedAt: now,
+          });
+        return toAdminProduct(await requireProduct(connection, id));
+      }
+    );
   } catch (error) {
     if (error instanceof ProductApiError) throw error;
     const code = (error as { code?: unknown } | null)?.code;
@@ -184,6 +228,7 @@ export async function updateProduct(
   try {
     const db = await database();
     return await db.transaction(async tx => {
+      await checkLocalPermission(tx, adminOpenId, "products.edit");
       // Lock before validating the merged state. Concurrent sparse PATCH requests
       // must not publish a product while another request clears its image.
       const [existing] = await tx
@@ -221,15 +266,22 @@ export async function updateProduct(
   }
 }
 
-export async function softDeleteProduct(id: string) {
+export async function softDeleteProduct(id: string, adminOpenId = "") {
   try {
     const db = await database();
-    await requireProduct(db, id);
-    const now = new Date();
-    await db
-      .update(products)
-      .set({ deletedAt: now, updatedAt: now })
-      .where(and(eq(products.id, id), isNull(products.deletedAt)));
+    await localProductWrite(
+      db,
+      adminOpenId,
+      "products.delete",
+      async connection => {
+        await requireProduct(connection, id);
+        const now = new Date();
+        await connection
+          .update(products)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(and(eq(products.id, id), isNull(products.deletedAt)));
+      }
+    );
   } catch (error) {
     if (error instanceof ProductApiError) throw error;
     throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
@@ -246,8 +298,22 @@ export async function recordProductImageUpload(input: {
 }) {
   try {
     const db = await database();
-    await db.insert(productImages).values(input);
-  } catch {
+    if (!isLocalAdminMode()) {
+      await db.insert(productImages).values(input);
+      return;
+    }
+    await db.transaction(async tx => {
+      try {
+        await checkLocalPermission(tx, input.uploaderOpenId, "products.create");
+      } catch (error) {
+        if (!(error instanceof ProductApiError) || error.status !== 403)
+          throw error;
+        await checkLocalPermission(tx, input.uploaderOpenId, "products.edit");
+      }
+      await tx.insert(productImages).values(input);
+    });
+  } catch (error) {
+    if (error instanceof ProductApiError) throw error;
     throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
   }
 }

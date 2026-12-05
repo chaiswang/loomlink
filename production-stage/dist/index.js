@@ -1,6 +1,6 @@
 // server/_core/index.ts
 import "dotenv/config";
-import express5 from "express";
+import express6 from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 
@@ -33,7 +33,7 @@ var decodeOAuthState = (state) => {
 };
 
 // server/_core/oauth.ts
-import { parse as parseCookieHeader3 } from "cookie";
+import { parse as parseCookieHeader4 } from "cookie";
 
 // server/db.ts
 import { eq, sql } from "drizzle-orm";
@@ -402,8 +402,8 @@ var ForbiddenError = (msg) => new HttpError(403, msg);
 
 // server/_core/sdk.ts
 import axios from "axios";
-import { parse as parseCookieHeader2 } from "cookie";
-import { SignJWT, jwtVerify } from "jose";
+import { parse as parseCookieHeader3 } from "cookie";
+import { SignJWT as SignJWT2, jwtVerify as jwtVerify2 } from "jose";
 
 // server/_core/firebaseAuth.ts
 import { createHash } from "node:crypto";
@@ -527,6 +527,783 @@ async function authenticateFirebaseRequest(req) {
   return user;
 }
 
+// server/_core/localAdminAuth.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { parse as parseCookieHeader2 } from "cookie";
+import { SignJWT, jwtVerify } from "jose";
+
+// server/localAdminRepository.ts
+import {
+  randomBytes,
+  randomUUID,
+  scrypt as scryptCallback,
+  timingSafeEqual
+} from "node:crypto";
+import { and, asc, eq as eq2, isNull, like, or } from "drizzle-orm";
+
+// shared/adminPermissions.ts
+var ADMIN_PERMISSIONS = [
+  "orders.view",
+  "orders.manage",
+  "products.view",
+  "products.create",
+  "products.edit",
+  "products.delete",
+  "users.view",
+  "users.create",
+  "users.edit",
+  "users.delete"
+];
+var SUPER_ADMIN_USERNAME = "ztcpszw1_mangostorelao";
+function hasAdminPermission(user, permission) {
+  if (!user) return false;
+  if (user.localAdmin) {
+    if (user.localAdmin.mustChangePassword) return false;
+    return user.localAdmin.isSuperAdmin || user.localAdmin.permissions.includes(permission);
+  }
+  return user.role === "admin" || user.role === "staff" && permission.startsWith("orders.");
+}
+function validPermissions(value) {
+  return Array.isArray(value) && value.length <= ADMIN_PERMISSIONS.length && new Set(value).size === value.length && value.every((item) => ADMIN_PERMISSIONS.includes(item)) && value.every(
+    (item) => item.endsWith(".view") || value.includes(`${item.split(".")[0]}.view`)
+  );
+}
+
+// drizzle/localAdminSchema.ts
+import {
+  boolean as boolean2,
+  int as int2,
+  json as json2,
+  mysqlTable as mysqlTable2,
+  timestamp as timestamp2,
+  uniqueIndex,
+  varchar as varchar2
+} from "drizzle-orm/mysql-core";
+var localAdminAccounts = mysqlTable2(
+  "localAdminAccounts",
+  {
+    userId: int2("userId").primaryKey().references(() => users.id, { onDelete: "restrict" }),
+    username: varchar2("username", { length: 64 }).notNull(),
+    passwordHash: varchar2("passwordHash", { length: 256 }).notNull(),
+    isSuperAdmin: boolean2("isSuperAdmin").default(false).notNull(),
+    permissions: json2("permissions").$type().notNull(),
+    mustChangePassword: boolean2("mustChangePassword").default(true).notNull(),
+    sessionVersion: int2("sessionVersion", { unsigned: true }).default(0).notNull(),
+    disabledAt: timestamp2("disabledAt"),
+    failedAttempts: int2("failedAttempts", { unsigned: true }).default(0).notNull(),
+    lockedUntil: timestamp2("lockedUntil"),
+    createdAt: timestamp2("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp2("updatedAt").defaultNow().onUpdateNow().notNull()
+  },
+  (table) => ({
+    usernameUnique: uniqueIndex("localAdminAccounts_username_unique").on(
+      table.username
+    )
+  })
+);
+var localAdminSetup = mysqlTable2("localAdminSetup", {
+  id: int2("id", { unsigned: true }).primaryKey(),
+  consumed: boolean2("consumed").default(false).notNull(),
+  consumedAt: timestamp2("consumedAt"),
+  updatedAt: timestamp2("updatedAt").defaultNow().onUpdateNow().notNull()
+});
+
+// server/localAdminRepository.ts
+var SCRYPT_N = 32768;
+var SCRYPT_R = 8;
+var SCRYPT_P = 3;
+var SCRYPT_KEY_BYTES = 64;
+var SCRYPT_MAXMEM = 128 * 1024 * 1024;
+var LOGIN_FAILURE_LIMIT = 5;
+var LOGIN_LOCK_MS = 15 * 60 * 1e3;
+var USERNAME_PATTERN = /^[a-z0-9_][a-z0-9_.-]{2,63}$/;
+var USER_OPEN_ID_PREFIX = "local-admin:";
+var LocalAdminError = class extends Error {
+  constructor(status, code) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.name = "LocalAdminError";
+  }
+};
+function unavailable() {
+  return new LocalAdminError(503, "AUTHENTICATION_UNAVAILABLE");
+}
+function databaseError(error) {
+  if (error instanceof LocalAdminError) throw error;
+  throw unavailable();
+}
+function normalizeUsername(value) {
+  if (typeof value !== "string") return null;
+  if (!/^[A-Za-z0-9_.-]+$/.test(value)) return null;
+  const normalized = value.toLowerCase();
+  return USERNAME_PATTERN.test(normalized) ? normalized : null;
+}
+function isLocalAdminPasswordValid(value) {
+  return typeof value === "string" && value.length >= 12 && value.length <= 128;
+}
+function validateLocalAdminName(value) {
+  if (typeof value !== "string") return null;
+  const name = value.trim();
+  return name.length >= 1 && name.length <= 120 ? name : null;
+}
+function passwordHashParts(encoded) {
+  const match = /^scrypt\$N=32768,r=8,p=3\$([A-Za-z0-9_-]{22})\$([A-Za-z0-9_-]{86})$/.exec(
+    encoded
+  );
+  if (!match) return null;
+  const salt = Buffer.from(match[1], "base64url");
+  const key = Buffer.from(match[2], "base64url");
+  if (salt.length !== 16 || key.length !== SCRYPT_KEY_BYTES) return null;
+  return { salt, key };
+}
+async function hashLocalAdminPassword(password) {
+  const salt = randomBytes(16);
+  const key = await deriveKey(password, salt);
+  return `scrypt$N=32768,r=8,p=3$${salt.toString("base64url")}$${key.toString("base64url")}`;
+}
+async function verifyLocalAdminPassword(password, encoded) {
+  const parts = passwordHashParts(encoded);
+  if (!parts) return false;
+  const actual = await deriveKey(password, parts.salt, parts.key.length);
+  return actual.length === parts.key.length && timingSafeEqual(actual, parts.key);
+}
+function deriveKey(password, salt, length = SCRYPT_KEY_BYTES) {
+  return new Promise((resolve, reject) => {
+    scryptCallback(
+      password,
+      salt,
+      length,
+      { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: SCRYPT_MAXMEM },
+      (error, derived) => error ? reject(error) : resolve(derived)
+    );
+  });
+}
+var DUMMY_PASSWORD_HASH = "scrypt$N=32768,r=8,p=3$bWt0bWF0ZS1kdW1teS12MQ$IgVaBVDtPSq8EaJXfkUaMQM4UQXxXyGBKPHkftiAddCPtejKsO0-RGx60t4sFM06v9dlRM8MEYnvni6JbSK0Dg";
+async function database() {
+  const db = await getDb();
+  if (!db) throw unavailable();
+  return db;
+}
+async function lockSetupSentinel(tx) {
+  const [sentinel] = await tx.select().from(localAdminSetup).where(eq2(localAdminSetup.id, 1)).limit(1).for("update");
+  if (!sentinel) throw unavailable();
+  return sentinel;
+}
+async function findJoinedByOpenId(tx, openId, lock = false) {
+  let query = tx.select({ account: localAdminAccounts, user: users }).from(localAdminAccounts).innerJoin(users, eq2(users.id, localAdminAccounts.userId)).where(eq2(users.openId, openId)).limit(1);
+  if (lock) query = query.for("update");
+  const rows = await query;
+  return rows[0];
+}
+async function findJoinedByUsername(tx, username, lock = false) {
+  let query = tx.select({ account: localAdminAccounts, user: users }).from(localAdminAccounts).innerJoin(users, eq2(users.id, localAdminAccounts.userId)).where(eq2(localAdminAccounts.username, username)).limit(1);
+  if (lock) query = query.for("update");
+  const rows = await query;
+  return rows[0];
+}
+function normalizedPermissions(value) {
+  if (!validPermissions(value)) throw unavailable();
+  return [...value];
+}
+function toLocalIdentity(account) {
+  return {
+    username: account.username,
+    isSuperAdmin: account.isSuperAdmin,
+    permissions: normalizedPermissions(account.permissions),
+    mustChangePassword: account.mustChangePassword
+  };
+}
+function withoutPasswordHash(row) {
+  const { passwordHash: _passwordHash, ...account } = row.account;
+  return { account, user: row.user };
+}
+function hasPermission(account, permission) {
+  if (account.mustChangePassword) return false;
+  return account.isSuperAdmin || normalizedPermissions(account.permissions).includes(permission);
+}
+function nextSessionVersion(version) {
+  if (!Number.isSafeInteger(version) || version < 0 || version >= 4294967294)
+    throw unavailable();
+  return version + 1;
+}
+function openIdForNewUser() {
+  return `${USER_OPEN_ID_PREFIX}${randomUUID()}`;
+}
+function duplicateEntry(error) {
+  let current = error;
+  for (let depth = 0; depth < 5 && current && typeof current === "object"; depth++) {
+    const detail = current;
+    if (detail.code === "ER_DUP_ENTRY") return true;
+    current = detail.cause;
+  }
+  return false;
+}
+async function insertLocalAccount(tx, input) {
+  const now = /* @__PURE__ */ new Date();
+  const openId = openIdForNewUser();
+  await tx.insert(users).values({
+    openId,
+    name: input.name,
+    email: null,
+    loginMethod: "local-password",
+    role: input.isSuperAdmin ? "admin" : "staff",
+    createdAt: now,
+    updatedAt: now,
+    lastSignedIn: now
+  });
+  const [createdUser] = await tx.select({ id: users.id }).from(users).where(eq2(users.openId, openId)).limit(1);
+  if (!createdUser) throw unavailable();
+  const [duplicate] = await tx.select({ userId: localAdminAccounts.userId }).from(localAdminAccounts).where(eq2(localAdminAccounts.username, input.username)).limit(1);
+  if (duplicate) throw new LocalAdminError(409, "USERNAME_TAKEN");
+  await tx.insert(localAdminAccounts).values({
+    userId: createdUser.id,
+    username: input.username,
+    passwordHash: input.passwordHash,
+    isSuperAdmin: input.isSuperAdmin,
+    permissions: input.permissions,
+    mustChangePassword: input.mustChangePassword,
+    sessionVersion: 0,
+    disabledAt: null,
+    failedAttempts: 0,
+    lockedUntil: null,
+    createdAt: now,
+    updatedAt: now
+  });
+  const joined = await findJoinedByOpenId(tx, openId);
+  if (!joined) throw unavailable();
+  return joined;
+}
+async function getLocalAdminSetupStatus() {
+  try {
+    const db = await database();
+    const [sentinel] = await retryRead(
+      () => db.select().from(localAdminSetup).where(eq2(localAdminSetup.id, 1)).limit(1)
+    );
+    if (!sentinel) throw unavailable();
+    const [superAccount] = await retryRead(
+      () => db.select({ userId: localAdminAccounts.userId }).from(localAdminAccounts).where(eq2(localAdminAccounts.isSuperAdmin, true)).limit(1)
+    );
+    return {
+      setupRequired: !sentinel.consumed && !superAccount,
+      username: SUPER_ADMIN_USERNAME
+    };
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+async function createInitialLocalAdmin(usernameInput, password) {
+  const username = normalizeUsername(usernameInput);
+  if (username !== SUPER_ADMIN_USERNAME || !isLocalAdminPasswordValid(password))
+    throw new LocalAdminError(400, "INVALID_INPUT");
+  const passwordHash = await hashLocalAdminPassword(password);
+  try {
+    const db = await database();
+    return await db.transaction(async (tx) => {
+      const sentinel = await lockSetupSentinel(tx);
+      const [existingSuper] = await tx.select({ userId: localAdminAccounts.userId }).from(localAdminAccounts).where(eq2(localAdminAccounts.isSuperAdmin, true)).limit(1).for("update");
+      if (sentinel.consumed || existingSuper)
+        throw new LocalAdminError(409, "SETUP_CLOSED");
+      const joined = await insertLocalAccount(tx, {
+        username,
+        name: username,
+        passwordHash,
+        permissions: [],
+        isSuperAdmin: true,
+        mustChangePassword: false
+      });
+      await tx.update(localAdminSetup).set({ consumed: true, consumedAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq2(localAdminSetup.id, 1));
+      return withoutPasswordHash(joined);
+    });
+  } catch (error) {
+    if (error instanceof LocalAdminError) throw error;
+    if (duplicateEntry(error)) throw new LocalAdminError(409, "SETUP_CLOSED");
+    return databaseError(error);
+  }
+}
+async function authenticateLocalAdmin(usernameInput, password) {
+  const username = normalizeUsername(usernameInput);
+  const safeUsername = username ?? "";
+  try {
+    const db = await database();
+    return await db.transaction(async (tx) => {
+      await lockSetupSentinel(tx);
+      const row = username ? await findJoinedByUsername(tx, safeUsername, true) : void 0;
+      if (!row) {
+        await verifyLocalAdminPassword(password, DUMMY_PASSWORD_HASH);
+        return null;
+      }
+      const passwordMatches = await verifyLocalAdminPassword(
+        password,
+        row.account.passwordHash
+      );
+      const now = /* @__PURE__ */ new Date();
+      const locked = row.account.lockedUntil !== null && row.account.lockedUntil.getTime() > now.getTime();
+      if (!passwordMatches || locked || row.account.disabledAt) {
+        if (!locked && !row.account.disabledAt) {
+          const failedAttempts = Math.min(
+            row.account.failedAttempts + 1,
+            LOGIN_FAILURE_LIMIT
+          );
+          await tx.update(localAdminAccounts).set({
+            failedAttempts,
+            lockedUntil: failedAttempts >= LOGIN_FAILURE_LIMIT ? new Date(now.getTime() + LOGIN_LOCK_MS) : null,
+            updatedAt: now
+          }).where(eq2(localAdminAccounts.userId, row.account.userId));
+        }
+        return null;
+      }
+      await tx.update(localAdminAccounts).set({ failedAttempts: 0, lockedUntil: null, updatedAt: now }).where(eq2(localAdminAccounts.userId, row.account.userId));
+      await tx.update(users).set({ lastSignedIn: now }).where(eq2(users.id, row.user.id));
+      return withoutPasswordHash({
+        account: {
+          ...row.account,
+          failedAttempts: 0,
+          lockedUntil: null,
+          updatedAt: now
+        },
+        user: { ...row.user, lastSignedIn: now }
+      });
+    });
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+async function getActiveLocalAdminByOpenId(openId) {
+  try {
+    const db = await database();
+    const row = await retryRead(() => findJoinedByOpenId(db, openId));
+    if (!row || row.account.disabledAt) return null;
+    const safe = withoutPasswordHash(row);
+    return { ...safe, localAdmin: toLocalIdentity(row.account) };
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+async function activeActorInTransaction(tx, actorOpenId) {
+  const row = await findJoinedByOpenId(tx, actorOpenId, true);
+  if (!row || row.account.disabledAt)
+    throw new LocalAdminError(403, "PERMISSION_DENIED");
+  return row;
+}
+async function assertLocalPermissionInTransaction(tx, actorOpenId, permission) {
+  if (!isLocalAdminMode()) return;
+  await lockSetupSentinel(tx);
+  const actor = await activeActorInTransaction(tx, actorOpenId);
+  if (actor.account.mustChangePassword)
+    throw new LocalAdminError(403, "PASSWORD_CHANGE_REQUIRED");
+  if (!hasPermission(actor.account, permission))
+    throw new LocalAdminError(403, "PERMISSION_DENIED");
+}
+async function requirePermissionInTransaction(tx, actorOpenId, permission) {
+  const actor = await activeActorInTransaction(tx, actorOpenId);
+  if (actor.account.mustChangePassword)
+    throw new LocalAdminError(403, "PASSWORD_CHANGE_REQUIRED");
+  if (!hasPermission(actor.account, permission))
+    throw new LocalAdminError(403, "PERMISSION_DENIED");
+  return actor;
+}
+function containsUserManagementPermission(permissions) {
+  return permissions.some((permission) => permission.startsWith("users."));
+}
+function canLocalAdminGrantPermissions(actor, requested, isSuperAdmin) {
+  if (actor.isSuperAdmin) return true;
+  const own = normalizedPermissions(actor.permissions);
+  return !isSuperAdmin && !containsUserManagementPermission(requested) && requested.every((permission) => own.includes(permission));
+}
+function canNonSuperEditLocalAdminTarget(actor, target) {
+  const actorPermissions = normalizedPermissions(actor.permissions);
+  const targetPermissions = normalizedPermissions(target.permissions);
+  return !target.isSuperAdmin && !containsUserManagementPermission(targetPermissions) && targetPermissions.every((permission) => actorPermissions.includes(permission));
+}
+async function createLocalAdminAccount(actorOpenId, input) {
+  const username = normalizeUsername(input.username);
+  const name = validateLocalAdminName(input.name);
+  if (!username || !name || !isLocalAdminPasswordValid(input.password) || !validPermissions(input.permissions) || input.isSuperAdmin !== void 0 && typeof input.isSuperAdmin !== "boolean")
+    throw new LocalAdminError(400, "INVALID_INPUT");
+  const passwordHash = await hashLocalAdminPassword(input.password);
+  const requestedSuper = input.isSuperAdmin === true;
+  try {
+    const db = await database();
+    return await db.transaction(async (tx) => {
+      await lockSetupSentinel(tx);
+      const actor = await requirePermissionInTransaction(
+        tx,
+        actorOpenId,
+        "users.create"
+      );
+      const requested = [...input.permissions];
+      if (!canLocalAdminGrantPermissions(actor.account, requested, requestedSuper))
+        throw new LocalAdminError(403, "PERMISSION_DENIED");
+      return withoutPasswordHash(
+        await insertLocalAccount(tx, {
+          username,
+          name,
+          passwordHash,
+          permissions: requested,
+          isSuperAdmin: requestedSuper,
+          mustChangePassword: true
+        })
+      );
+    });
+  } catch (error) {
+    if (error instanceof LocalAdminError) throw error;
+    if (duplicateEntry(error)) throw new LocalAdminError(409, "USERNAME_TAKEN");
+    return databaseError(error);
+  }
+}
+async function patchLocalAdminAccount(actorOpenId, targetUserId, input) {
+  const keys = Object.keys(input);
+  if (!keys.length || keys.some(
+    (key) => !["name", "permissions", "isSuperAdmin", "password"].includes(key)
+  ))
+    throw new LocalAdminError(400, "INVALID_INPUT");
+  const name = input.name === void 0 ? void 0 : validateLocalAdminName(input.name);
+  if (input.name !== void 0 && !name)
+    throw new LocalAdminError(400, "INVALID_INPUT");
+  if (input.permissions !== void 0 && !validPermissions(input.permissions))
+    throw new LocalAdminError(400, "INVALID_INPUT");
+  if (input.isSuperAdmin !== void 0 && typeof input.isSuperAdmin !== "boolean")
+    throw new LocalAdminError(400, "INVALID_INPUT");
+  if (input.password !== void 0 && !isLocalAdminPasswordValid(input.password))
+    throw new LocalAdminError(400, "INVALID_INPUT");
+  const requestedPermissions = input.permissions === void 0 ? void 0 : [...input.permissions];
+  const requestedSuper = input.isSuperAdmin;
+  const passwordHash = typeof input.password === "string" ? await hashLocalAdminPassword(input.password) : void 0;
+  try {
+    const db = await database();
+    return await db.transaction(async (tx) => {
+      await lockSetupSentinel(tx);
+      const actor = await requirePermissionInTransaction(
+        tx,
+        actorOpenId,
+        "users.edit"
+      );
+      const [target] = await tx.select({ account: localAdminAccounts, user: users }).from(localAdminAccounts).innerJoin(users, eq2(users.id, localAdminAccounts.userId)).where(eq2(localAdminAccounts.userId, targetUserId)).limit(1).for("update");
+      if (!target) throw new LocalAdminError(404, "INVALID_INPUT");
+      if (target.account.disabledAt)
+        throw new LocalAdminError(409, "PERMISSION_DENIED");
+      if (!actor.account.isSuperAdmin) {
+        if (!canNonSuperEditLocalAdminTarget(actor.account, target.account) || input.permissions !== void 0 || input.isSuperAdmin !== void 0)
+          throw new LocalAdminError(403, "PERMISSION_DENIED");
+      }
+      if (requestedPermissions !== void 0 && !actor.account.isSuperAdmin)
+        throw new LocalAdminError(403, "PERMISSION_DENIED");
+      if (requestedSuper === true && !actor.account.isSuperAdmin)
+        throw new LocalAdminError(403, "PERMISSION_DENIED");
+      const nextIsSuper = requestedSuper ?? target.account.isSuperAdmin;
+      if (target.account.isSuperAdmin && !nextIsSuper) {
+        const supers = await tx.select({ userId: localAdminAccounts.userId }).from(localAdminAccounts).where(
+          and(
+            eq2(localAdminAccounts.isSuperAdmin, true),
+            isNull(localAdminAccounts.disabledAt)
+          )
+        ).for("update");
+        if (supers.length <= 1)
+          throw new LocalAdminError(409, "LAST_SUPER_ADMIN");
+      }
+      const patch = { updatedAt: /* @__PURE__ */ new Date() };
+      if (requestedPermissions !== void 0)
+        patch.permissions = requestedPermissions;
+      if (requestedSuper !== void 0) patch.isSuperAdmin = requestedSuper;
+      if (requestedPermissions !== void 0 || requestedSuper !== void 0) {
+        patch.sessionVersion = nextSessionVersion(
+          target.account.sessionVersion
+        );
+      }
+      if (passwordHash) {
+        patch.passwordHash = passwordHash;
+        patch.mustChangePassword = true;
+        patch.sessionVersion = nextSessionVersion(
+          target.account.sessionVersion
+        );
+      }
+      await tx.update(localAdminAccounts).set(patch).where(eq2(localAdminAccounts.userId, targetUserId));
+      if (name !== void 0 || requestedSuper !== void 0) {
+        await tx.update(users).set({
+          ...name !== void 0 ? { name } : {},
+          ...requestedSuper !== void 0 ? { role: requestedSuper ? "admin" : "staff" } : {},
+          updatedAt: /* @__PURE__ */ new Date()
+        }).where(eq2(users.id, targetUserId));
+      }
+      const updated = await findJoinedByOpenId(tx, target.user.openId);
+      if (!updated) throw unavailable();
+      return withoutPasswordHash(updated);
+    });
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+async function disableLocalAdminAccount(actorOpenId, targetUserId) {
+  try {
+    const db = await database();
+    await db.transaction(async (tx) => {
+      await lockSetupSentinel(tx);
+      const actor = await requirePermissionInTransaction(
+        tx,
+        actorOpenId,
+        "users.delete"
+      );
+      const [target] = await tx.select({ account: localAdminAccounts, user: users }).from(localAdminAccounts).innerJoin(users, eq2(users.id, localAdminAccounts.userId)).where(eq2(localAdminAccounts.userId, targetUserId)).limit(1).for("update");
+      if (!target) throw new LocalAdminError(404, "INVALID_INPUT");
+      if (target.user.openId === actorOpenId)
+        throw new LocalAdminError(403, "SELF_DELETE_FORBIDDEN");
+      if (target.account.disabledAt) return;
+      if (!actor.account.isSuperAdmin && !canNonSuperEditLocalAdminTarget(actor.account, target.account))
+        throw new LocalAdminError(403, "PERMISSION_DENIED");
+      if (target.account.isSuperAdmin) {
+        if (!actor.account.isSuperAdmin)
+          throw new LocalAdminError(403, "PERMISSION_DENIED");
+        const supers = await tx.select({ userId: localAdminAccounts.userId }).from(localAdminAccounts).where(
+          and(
+            eq2(localAdminAccounts.isSuperAdmin, true),
+            isNull(localAdminAccounts.disabledAt)
+          )
+        ).for("update");
+        if (supers.length <= 1)
+          throw new LocalAdminError(409, "LAST_SUPER_ADMIN");
+      }
+      const now = /* @__PURE__ */ new Date();
+      await tx.update(localAdminAccounts).set({
+        disabledAt: now,
+        sessionVersion: nextSessionVersion(target.account.sessionVersion),
+        updatedAt: now
+      }).where(eq2(localAdminAccounts.userId, targetUserId));
+      await tx.update(users).set({ role: "user", updatedAt: now }).where(eq2(users.id, targetUserId));
+    });
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+async function listLocalAdminAccounts(searchInput = "") {
+  const search = searchInput.trim();
+  try {
+    const db = await database();
+    const where = search ? or(
+      like(
+        localAdminAccounts.username,
+        `%${search.replace(/[\\%_]/g, "\\$&")}%`
+      ),
+      like(users.name, `%${search.replace(/[\\%_]/g, "\\$&")}%`)
+    ) : void 0;
+    const rows = await retryRead(
+      () => db.select({ account: localAdminAccounts, user: users }).from(localAdminAccounts).innerJoin(users, eq2(users.id, localAdminAccounts.userId)).where(where).orderBy(asc(localAdminAccounts.username)).limit(500)
+    );
+    return rows.map(({ account, user }) => ({
+      id: user.id,
+      username: account.username,
+      name: user.name ?? "",
+      isSuperAdmin: account.isSuperAdmin,
+      permissions: normalizedPermissions(account.permissions),
+      mustChangePassword: account.mustChangePassword,
+      disabled: Boolean(account.disabledAt),
+      lastSignedIn: user.lastSignedIn instanceof Date ? user.lastSignedIn.toISOString() : new Date(user.lastSignedIn).toISOString()
+    }));
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+async function changeLocalAdminPassword(actorOpenId, currentPassword, newPassword) {
+  if (!isLocalAdminPasswordValid(currentPassword) || !isLocalAdminPasswordValid(newPassword))
+    throw new LocalAdminError(400, "INVALID_INPUT");
+  const newHash = await hashLocalAdminPassword(newPassword);
+  try {
+    const db = await database();
+    return await db.transaction(async (tx) => {
+      await lockSetupSentinel(tx);
+      const actor = await activeActorInTransaction(tx, actorOpenId);
+      if (!await verifyLocalAdminPassword(
+        currentPassword,
+        actor.account.passwordHash
+      ))
+        throw new LocalAdminError(401, "INVALID_CREDENTIALS");
+      if (await verifyLocalAdminPassword(newPassword, actor.account.passwordHash))
+        throw new LocalAdminError(400, "INVALID_INPUT");
+      const now = /* @__PURE__ */ new Date();
+      const sessionVersion = nextSessionVersion(actor.account.sessionVersion);
+      await tx.update(localAdminAccounts).set({
+        passwordHash: newHash,
+        mustChangePassword: false,
+        sessionVersion,
+        failedAttempts: 0,
+        lockedUntil: null,
+        updatedAt: now
+      }).where(eq2(localAdminAccounts.userId, actor.account.userId));
+      return {
+        openId: actor.user.openId,
+        userId: actor.user.id,
+        sessionVersion,
+        user: actor.user,
+        localAdmin: {
+          username: actor.account.username,
+          isSuperAdmin: actor.account.isSuperAdmin,
+          permissions: normalizedPermissions(actor.account.permissions),
+          mustChangePassword: false
+        }
+      };
+    });
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+async function revokeLocalAdminSession(openId, expectedVersion) {
+  try {
+    const db = await database();
+    await db.transaction(async (tx) => {
+      await lockSetupSentinel(tx);
+      const row = await findJoinedByOpenId(tx, openId, true);
+      if (!row || row.account.disabledAt || row.account.sessionVersion !== expectedVersion)
+        return;
+      await tx.update(localAdminAccounts).set({
+        sessionVersion: nextSessionVersion(row.account.sessionVersion),
+        updatedAt: /* @__PURE__ */ new Date()
+      }).where(eq2(localAdminAccounts.userId, row.account.userId));
+    });
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+
+// server/_core/localAdminAuth.ts
+var STAGING_BASE_PATH2 = "/marketmate-stage2";
+var STAGING_DATABASE_NAME = "ztcpszw1_marketmate_stage";
+var LOCAL_ADMIN_SESSION_COOKIE = "__Secure-marketmate_admin_session_marketmate_stage2";
+var LOCAL_ADMIN_CSRF_COOKIE = "__Secure-marketmate_admin_csrf_marketmate_stage2";
+var LOCAL_ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1e3;
+var LOCAL_ADMIN_CSRF_TTL_MS = 10 * 60 * 1e3;
+var SESSION_ISSUER = "marketmate-local-admin";
+var SESSION_AUDIENCE = "marketmate-stage2";
+function isLocalAdminMode() {
+  if (process.env.MARKETMATE_AUTH_PROVIDER !== "username-password") return false;
+  if (getServerBasePath() !== STAGING_BASE_PATH2) {
+    throw new Error(
+      "username-password authentication is only permitted at /marketmate-stage2"
+    );
+  }
+  return true;
+}
+function validPublicOrigin(value) {
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && parsed.origin === value && !parsed.username && !parsed.password && parsed.pathname === "/" && !parsed.search && !parsed.hash;
+  } catch {
+    return false;
+  }
+}
+function decodeDatabaseUrl(value) {
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "mysql:" || !parsed.hostname) return null;
+    const databaseName = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+    return { databaseName, password: decodeURIComponent(parsed.password) };
+  } catch {
+    return null;
+  }
+}
+function getLocalAdminRuntimeConfig() {
+  if (!isLocalAdminMode()) return null;
+  const sessionSecret = process.env.APP_ADMIN_SESSION_SECRET;
+  const setupToken = process.env.APP_ADMIN_SETUP_TOKEN;
+  const legacySessionSecret = process.env.MANUS_JWT_SECRET;
+  const publicOrigin = process.env.MARKETMATE_PUBLIC_ORIGIN;
+  const databaseUrls = [process.env.DATABASE_URL, process.env.DRIZZLE_DATABASE_URL].filter((value) => Boolean(value));
+  if (!sessionSecret || sessionSecret.length < 32 || !setupToken || setupToken.length < 32 || sessionSecret === setupToken || legacySessionSecret && (sessionSecret === legacySessionSecret || setupToken === legacySessionSecret) || !validPublicOrigin(publicOrigin) || databaseUrls.length === 0) return null;
+  const parsedDatabaseUrls = databaseUrls.map(decodeDatabaseUrl);
+  if (parsedDatabaseUrls.some(
+    (value) => !value || value.databaseName !== STAGING_DATABASE_NAME || value.password && (value.password === sessionSecret || value.password === setupToken)
+  )) return null;
+  const deploymentTokens = [
+    process.env.MARKETMATE_DEPLOYMENT_TARGET,
+    process.env.MARKETMATE_ENV
+  ].filter(Boolean).join(" ").toLowerCase().split(/[^a-z0-9]+/);
+  if (deploymentTokens.some(
+    (token) => token.startsWith("prod") || /^(live|main)\d*$/.test(token)
+  )) return null;
+  return { sessionSecret, setupToken, publicOrigin };
+}
+function localAdminCookieOptions() {
+  const options = getSessionCookieOptions({});
+  return {
+    ...options,
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: `${STAGING_BASE_PATH2}/`
+  };
+}
+function clearLocalAdminSessionCookie(_req, res) {
+  res.clearCookie(LOCAL_ADMIN_SESSION_COOKIE, {
+    ...localAdminCookieOptions(),
+    maxAge: -1
+  });
+}
+function clearLocalAdminCsrfCookie(res) {
+  res.clearCookie(LOCAL_ADMIN_CSRF_COOKIE, {
+    ...localAdminCookieOptions(),
+    maxAge: -1
+  });
+}
+async function signLocalAdminSession(openId, sessionVersion) {
+  const config = getLocalAdminRuntimeConfig();
+  if (!config) throw new LocalAdminError(503, "AUTHENTICATION_UNAVAILABLE");
+  if (!Number.isSafeInteger(sessionVersion) || sessionVersion < 0)
+    throw new LocalAdminError(503, "AUTHENTICATION_UNAVAILABLE");
+  const key = new TextEncoder().encode(config.sessionSecret);
+  return new SignJWT({ v: 1, sv: sessionVersion }).setProtectedHeader({ alg: "HS256", typ: "JWT" }).setIssuer(SESSION_ISSUER).setAudience(SESSION_AUDIENCE).setSubject(openId).setIssuedAt().setExpirationTime("8h").setJti(randomUUID2()).sign(key);
+}
+async function setLocalAdminSessionCookie(res, openId, sessionVersion) {
+  const token = await signLocalAdminSession(openId, sessionVersion);
+  res.cookie(LOCAL_ADMIN_SESSION_COOKIE, token, {
+    ...localAdminCookieOptions(),
+    maxAge: LOCAL_ADMIN_SESSION_TTL_MS
+  });
+}
+async function getLocalAdminSessionClaims(req) {
+  const config = getLocalAdminRuntimeConfig();
+  if (!config) throw new LocalAdminError(503, "AUTHENTICATION_UNAVAILABLE");
+  const token = parseCookieHeader2(req.headers.cookie ?? "")[LOCAL_ADMIN_SESSION_COOKIE];
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(
+      token,
+      new TextEncoder().encode(config.sessionSecret),
+      {
+        algorithms: ["HS256"],
+        issuer: SESSION_ISSUER,
+        audience: SESSION_AUDIENCE,
+        maxTokenAge: "8h"
+      }
+    );
+    if (payload.v !== 1 || typeof payload.sub !== "string" || !payload.sub.startsWith("local-admin:") || typeof payload.sv !== "number" || !Number.isSafeInteger(payload.sv) || payload.sv < 0) return null;
+    return { openId: payload.sub, sessionVersion: payload.sv };
+  } catch {
+    return null;
+  }
+}
+async function authenticateLocalAdminRequest(req) {
+  if (!isLocalAdminMode())
+    throw new LocalAdminError(401, "AUTHENTICATION_REQUIRED");
+  const claims = await getLocalAdminSessionClaims(req);
+  if (!claims) throw new LocalAdminError(401, "AUTHENTICATION_REQUIRED");
+  const current = await getActiveLocalAdminByOpenId(claims.openId);
+  if (!current || current.account.sessionVersion !== claims.sessionVersion)
+    throw new LocalAdminError(401, "AUTHENTICATION_REQUIRED");
+  return {
+    ...current.user,
+    localAdmin: current.localAdmin
+  };
+}
+async function logoutLocalAdminSession(req, res) {
+  const claims = await getLocalAdminSessionClaims(req);
+  if (claims) {
+    await revokeLocalAdminSession(claims.openId, claims.sessionVersion);
+  }
+  clearLocalAdminSessionCookie(req, res);
+  clearLocalAdminCsrfCookie(res);
+}
+
 // server/_core/sdk.ts
 var isNonEmptyString = (value) => typeof value === "string" && value.length > 0;
 var EXCHANGE_TOKEN_PATH = `/webdev.v1.WebDevAuthPublicService/ExchangeToken`;
@@ -625,7 +1402,7 @@ var SDKServer = class {
     if (!cookieHeader) {
       return /* @__PURE__ */ new Map();
     }
-    const parsed = parseCookieHeader2(cookieHeader);
+    const parsed = parseCookieHeader3(cookieHeader);
     return new Map(Object.entries(parsed));
   }
   getSessionSecret() {
@@ -653,7 +1430,7 @@ var SDKServer = class {
     const expiresInMs = options.expiresInMs ?? ONE_YEAR_MS;
     const expirationSeconds = Math.floor((issuedAt + expiresInMs) / 1e3);
     const secretKey = this.getSessionSecret();
-    return new SignJWT({
+    return new SignJWT2({
       openId: payload.openId,
       appId: payload.appId,
       name: payload.name
@@ -666,7 +1443,7 @@ var SDKServer = class {
     }
     try {
       const secretKey = this.getSessionSecret();
-      const { payload } = await jwtVerify(cookieValue, secretKey, {
+      const { payload } = await jwtVerify2(cookieValue, secretKey, {
         algorithms: ["HS256"]
       });
       const { openId, appId, name } = payload;
@@ -704,6 +1481,9 @@ var SDKServer = class {
     };
   }
   async authenticateRequest(req) {
+    if (isLocalAdminMode()) {
+      return authenticateLocalAdminRequest(req);
+    }
     if (isFirebasePasswordMode()) {
       return authenticateFirebaseRequest(req);
     }
@@ -800,7 +1580,7 @@ function registerOAuthRoutes(app) {
       return;
     }
     const { nonce } = decodeOAuthState(state);
-    const expectedNonce = parseCookieHeader3(req.headers.cookie ?? "")[oauthStateCookieName];
+    const expectedNonce = parseCookieHeader4(req.headers.cookie ?? "")[oauthStateCookieName];
     if (!nonce || nonce !== expectedNonce) {
       res.status(403).json({ error: "invalid oauth state" });
       return;
@@ -845,9 +1625,16 @@ function registerOAuthRoutes(app) {
 }
 
 // server/_core/publicConfig.ts
-var STAGING_BASE_PATH2 = "/marketmate-stage2";
+var STAGING_BASE_PATH3 = "/marketmate-stage2";
 function publicPlatformConfig(env = process.env) {
-  const firebasePasswordMode = env.MARKETMATE_BASE_PATH === STAGING_BASE_PATH2 && env.MARKETMATE_AUTH_PROVIDER === "firebase-password";
+  const firebasePasswordMode = env.MARKETMATE_BASE_PATH === STAGING_BASE_PATH3 && env.MARKETMATE_AUTH_PROVIDER === "firebase-password";
+  const localAdminPasswordMode = env.MARKETMATE_AUTH_PROVIDER === "username-password";
+  const normalizedBasePath = normalizeServerBasePath(env.MARKETMATE_BASE_PATH);
+  if (localAdminPasswordMode && normalizedBasePath !== STAGING_BASE_PATH3) {
+    throw new Error(
+      "username-password authentication is only permitted at /marketmate-stage2"
+    );
+  }
   const firebase = firebasePasswordMode ? {
     apiKey: env.FIREBASE_WEB_API_KEY ?? "",
     authDomain: env.FIREBASE_AUTH_DOMAIN ?? "",
@@ -859,16 +1646,16 @@ function publicPlatformConfig(env = process.env) {
     oauthPortalUrl: env.MANUS_OAUTH_PORTAL_URL ?? "",
     apiUrl: env.MANUS_API_URL ?? "",
     apiBrowserKey: env.MANUS_API_BROWSER_KEY ?? "",
-    authProvider: firebasePasswordMode ? "firebase-password" : "manus",
+    authProvider: localAdminPasswordMode ? "username-password" : firebasePasswordMode ? "firebase-password" : "manus",
     firebase
   };
 }
 function publicPlatformScript(env = process.env) {
-  const json2 = JSON.stringify(publicPlatformConfig(env)).replaceAll(
+  const json3 = JSON.stringify(publicPlatformConfig(env)).replaceAll(
     "<",
     "\\u003c"
   );
-  return `window.__MANUS_CONFIG__=${json2};`;
+  return `window.__MANUS_CONFIG__=${json3};`;
 }
 
 // server/_core/systemRouter.ts
@@ -959,6 +1746,28 @@ async function notifyOwner(payload) {
 // server/_core/trpc.ts
 import { initTRPC, TRPCError as TRPCError2 } from "@trpc/server";
 import superjson from "superjson";
+
+// server/adminAuthorization.ts
+function localAdminMutationOriginAllowed(req) {
+  if (process.env.MARKETMATE_AUTH_PROVIDER !== "username-password") return true;
+  const configured = process.env.MARKETMATE_PUBLIC_ORIGIN;
+  if (!configured) return false;
+  try {
+    const origin = new URL(configured);
+    return origin.protocol === "https:" && origin.origin === configured && !origin.username && !origin.password && origin.pathname === "/" && !origin.search && !origin.hash && req.get("Origin") === configured;
+  } catch {
+    return false;
+  }
+}
+function adminPermissionAllowed(user, permission) {
+  if (process.env.MARKETMATE_AUTH_PROVIDER === "username-password" && !user.localAdmin)
+    return false;
+  return (Array.isArray(permission) ? permission : [permission]).some(
+    (item) => hasAdminPermission(user, item)
+  );
+}
+
+// server/_core/trpc.ts
 var t = initTRPC.context().create({
   transformer: superjson
 });
@@ -968,6 +1777,12 @@ var requireUser = t.middleware(async (opts) => {
   const { ctx, next } = opts;
   if (!ctx.user) {
     throw new TRPCError2({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+  }
+  if (ctx.user.localAdmin?.mustChangePassword) {
+    throw new TRPCError2({
+      code: "FORBIDDEN",
+      message: "PASSWORD_CHANGE_REQUIRED"
+    });
   }
   return next({
     ctx: {
@@ -980,8 +1795,13 @@ var protectedProcedure = t.procedure.use(requireUser);
 var adminProcedure = t.procedure.use(
   t.middleware(async (opts) => {
     const { ctx, next } = opts;
-    if (!ctx.user || ctx.user.role !== "admin") {
+    const localMode = !!ctx.user?.localAdmin || process.env.MARKETMATE_AUTH_PROVIDER === "username-password";
+    const localAllowed = !!ctx.user?.localAdmin?.isSuperAdmin && !ctx.user.localAdmin.mustChangePassword;
+    if (!ctx.user || (localMode ? !localAllowed : ctx.user.role !== "admin")) {
       throw new TRPCError2({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
+    }
+    if (localMode && (!localAdminMutationOriginAllowed(ctx.req) || ctx.req.get("X-LoomLink-Admin") !== "1")) {
+      throw new TRPCError2({ code: "FORBIDDEN", message: "CSRF_REQUIRED" });
     }
     return next({
       ctx: {
@@ -1015,12 +1835,19 @@ var systemRouter = router({
 });
 
 // server/routers.ts
+import { TRPCError as TRPCError3 } from "@trpc/server";
 var appRouter = router({
   // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   auth: router({
     me: publicProcedure.query((opts) => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
+      if (isLocalAdminMode()) {
+        throw new TRPCError3({
+          code: "FORBIDDEN",
+          message: "Use the local authentication logout endpoint"
+        });
+      }
       const cookieOptions = getSessionCookieOptions(ctx.req);
       if (isFirebasePasswordMode()) {
         clearFirebaseSessionCookie(ctx.req, ctx.res);
@@ -1281,8 +2108,8 @@ function shippingEstimate(value, mode) {
 var WHATSAPP_NUMBER = import.meta.env?.VITE_WHATSAPP_NUMBER || "";
 
 // server/productRepository.ts
-import { and, desc, eq as eq2, isNull } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { and as and2, desc, eq as eq3, isNull as isNull2 } from "drizzle-orm";
+import { randomUUID as randomUUID3 } from "node:crypto";
 
 // server/productValidation.ts
 var productLanguages = ["lo", "th", "en", "vi"];
@@ -1454,14 +2281,30 @@ function toPublicProduct(product) {
     }
   };
 }
-async function database() {
+async function database2() {
   const db = await getDb();
   if (!db) throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
   return db;
 }
+async function checkLocalPermission(tx, openId, permission) {
+  try {
+    await assertLocalPermissionInTransaction(tx, openId, permission);
+  } catch (error) {
+    if (error instanceof LocalAdminError)
+      throw new ProductApiError(error.status, error.code);
+    throw error;
+  }
+}
+async function localProductWrite(db, openId, permission, operation) {
+  if (!isLocalAdminMode()) return operation(db);
+  return db.transaction(async (tx) => {
+    await checkLocalPermission(tx, openId, permission);
+    return operation(tx);
+  });
+}
 async function requireProduct(db, id) {
   const [product] = await retryRead(
-    () => db.select().from(products).where(and(eq2(products.id, id), isNull(products.deletedAt))).limit(1)
+    () => db.select().from(products).where(and2(eq3(products.id, id), isNull2(products.deletedAt))).limit(1)
   );
   if (!product) throw new ProductApiError(404, "PRODUCT_NOT_FOUND");
   return product;
@@ -1469,7 +2312,7 @@ async function requireProduct(db, id) {
 async function assertImageAllowed(db, imageKey, uploaderOpenId, existingImageKey = null) {
   if (!imageKey || imageKey === existingImageKey) return;
   const [upload] = await retryRead(
-    () => db.select({ uploaderOpenId: productImages.uploaderOpenId }).from(productImages).where(eq2(productImages.key, imageKey)).limit(1)
+    () => db.select({ uploaderOpenId: productImages.uploaderOpenId }).from(productImages).where(eq3(productImages.key, imageKey)).limit(1)
   );
   if (!upload || upload.uploaderOpenId !== uploaderOpenId) {
     throw new ProductApiError(409, "IMAGE_NOT_OWNED_BY_ADMIN");
@@ -1477,9 +2320,9 @@ async function assertImageAllowed(db, imageKey, uploaderOpenId, existingImageKey
 }
 async function listAdminProducts() {
   try {
-    const db = await database();
+    const db = await database2();
     const rows = await retryRead(
-      () => db.select().from(products).where(isNull(products.deletedAt)).orderBy(desc(products.updatedAt))
+      () => db.select().from(products).where(isNull2(products.deletedAt)).orderBy(desc(products.updatedAt))
     );
     return rows.map(toAdminProduct);
   } catch (error) {
@@ -1489,9 +2332,9 @@ async function listAdminProducts() {
 }
 async function listCatalogProducts() {
   try {
-    const db = await database();
+    const db = await database2();
     const rows = await retryRead(
-      () => db.select().from(products).where(and(eq2(products.published, true), isNull(products.deletedAt))).orderBy(desc(products.createdAt))
+      () => db.select().from(products).where(and2(eq3(products.published, true), isNull2(products.deletedAt))).orderBy(desc(products.createdAt))
     );
     return {
       products: rows.map(toPublicProduct),
@@ -1504,22 +2347,28 @@ async function listCatalogProducts() {
 }
 async function createProduct(input, adminOpenId) {
   try {
-    const db = await database();
+    const db = await database2();
     if (input.published && !input.imageKey) {
       throw new ProductApiError(400, "PUBLISHED_PRODUCT_REQUIRES_IMAGE");
     }
-    await assertImageAllowed(db, input.imageKey, adminOpenId);
-    const id = randomUUID();
-    const now = /* @__PURE__ */ new Date();
-    await db.insert(products).values({
-      id,
-      ...input,
-      isSample: false,
-      createdAt: now,
-      updatedAt: now
-    });
-    const product = await requireProduct(db, id);
-    return toAdminProduct(product);
+    return await localProductWrite(
+      db,
+      adminOpenId,
+      "products.create",
+      async (connection) => {
+        await assertImageAllowed(connection, input.imageKey, adminOpenId);
+        const id = randomUUID3();
+        const now = /* @__PURE__ */ new Date();
+        await connection.insert(products).values({
+          id,
+          ...input,
+          isSample: false,
+          createdAt: now,
+          updatedAt: now
+        });
+        return toAdminProduct(await requireProduct(connection, id));
+      }
+    );
   } catch (error) {
     if (error instanceof ProductApiError) throw error;
     const code = error?.code;
@@ -1530,9 +2379,10 @@ async function createProduct(input, adminOpenId) {
 }
 async function updateProduct(id, patch, adminOpenId) {
   try {
-    const db = await database();
+    const db = await database2();
     return await db.transaction(async (tx) => {
-      const [existing] = await tx.select().from(products).where(and(eq2(products.id, id), isNull(products.deletedAt))).limit(1).for("update");
+      await checkLocalPermission(tx, adminOpenId, "products.edit");
+      const [existing] = await tx.select().from(products).where(and2(eq3(products.id, id), isNull2(products.deletedAt))).limit(1).for("update");
       if (!existing) throw new ProductApiError(404, "PRODUCT_NOT_FOUND");
       const nextImageKey = patch.imageKey === void 0 ? existing.imageKey : patch.imageKey;
       const nextPublished = patch.published === void 0 ? existing.published : patch.published;
@@ -1547,7 +2397,7 @@ async function updateProduct(id, patch, adminOpenId) {
           existing.imageKey
         );
       }
-      await tx.update(products).set({ ...patch, isSample: false, updatedAt: /* @__PURE__ */ new Date() }).where(and(eq2(products.id, id), isNull(products.deletedAt)));
+      await tx.update(products).set({ ...patch, isSample: false, updatedAt: /* @__PURE__ */ new Date() }).where(and2(eq3(products.id, id), isNull2(products.deletedAt)));
       const updated = await requireProduct(tx, id);
       return toAdminProduct(updated);
     });
@@ -1556,12 +2406,19 @@ async function updateProduct(id, patch, adminOpenId) {
     throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
   }
 }
-async function softDeleteProduct(id) {
+async function softDeleteProduct(id, adminOpenId = "") {
   try {
-    const db = await database();
-    await requireProduct(db, id);
-    const now = /* @__PURE__ */ new Date();
-    await db.update(products).set({ deletedAt: now, updatedAt: now }).where(and(eq2(products.id, id), isNull(products.deletedAt)));
+    const db = await database2();
+    await localProductWrite(
+      db,
+      adminOpenId,
+      "products.delete",
+      async (connection) => {
+        await requireProduct(connection, id);
+        const now = /* @__PURE__ */ new Date();
+        await connection.update(products).set({ deletedAt: now, updatedAt: now }).where(and2(eq3(products.id, id), isNull2(products.deletedAt)));
+      }
+    );
   } catch (error) {
     if (error instanceof ProductApiError) throw error;
     throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
@@ -1569,9 +2426,23 @@ async function softDeleteProduct(id) {
 }
 async function recordProductImageUpload(input) {
   try {
-    const db = await database();
-    await db.insert(productImages).values(input);
-  } catch {
+    const db = await database2();
+    if (!isLocalAdminMode()) {
+      await db.insert(productImages).values(input);
+      return;
+    }
+    await db.transaction(async (tx) => {
+      try {
+        await checkLocalPermission(tx, input.uploaderOpenId, "products.create");
+      } catch (error) {
+        if (!(error instanceof ProductApiError) || error.status !== 403)
+          throw error;
+        await checkLocalPermission(tx, input.uploaderOpenId, "products.edit");
+      }
+      await tx.insert(productImages).values(input);
+    });
+  } catch (error) {
+    if (error instanceof ProductApiError) throw error;
     throw new ProductApiError(503, "DATABASE_UNAVAILABLE");
   }
 }
@@ -1627,7 +2498,7 @@ function registerShopRoutes(app) {
 import express2 from "express";
 
 // server/productImages.ts
-import { randomUUID as randomUUID2 } from "node:crypto";
+import { randomUUID as randomUUID4 } from "node:crypto";
 import sharp from "sharp";
 
 // server/storage.ts
@@ -1753,7 +2624,7 @@ async function uploadProductImage(input) {
   if (format !== acceptedType.format) {
     throw new ProductApiError(415, "IMAGE_MIME_MISMATCH");
   }
-  const requestedKey = `products/${randomUUID2()}.${acceptedType.extension}`;
+  const requestedKey = `products/${randomUUID4()}.${acceptedType.extension}`;
   let stored;
   try {
     stored = await storagePut(requestedKey, data, mimeType);
@@ -1788,32 +2659,42 @@ function sendThrownError(res, error) {
   }
   sendError(res, 500, "INTERNAL_ERROR");
 }
-function requireAdmin(req, res, next) {
-  res.set("Cache-Control", "no-store");
-  void sdk.authenticateRequest(req).then((user) => {
-    if (user.role !== "admin") {
-      sendError(res, 403, "ADMIN_REQUIRED");
-      return;
-    }
-    req.loomLinkAdmin = user;
-    next();
-  }).catch((error) => {
-    if (error instanceof HttpError && error.statusCode === 403) {
-      if (error.message === "Invalid session cookie" || error.message === "User not found") {
-        sendError(res, 401, "AUTHENTICATION_REQUIRED");
-      } else if (error.message === "Failed to sync user info") {
-        sendError(res, 503, "AUTHENTICATION_UNAVAILABLE");
-      } else {
-        sendError(res, 403, "ADMIN_REQUIRED");
+function requireAdmin(permission) {
+  return (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    void sdk.authenticateRequest(req).then((user) => {
+      if (!adminPermissionAllowed(user, permission)) {
+        sendError(
+          res,
+          403,
+          user.localAdmin ? "PERMISSION_DENIED" : "ADMIN_REQUIRED"
+        );
+        return;
       }
-      return;
-    }
-    sendError(
-      res,
-      isDatabaseConfigured() ? 503 : 401,
-      isDatabaseConfigured() ? "DATABASE_UNAVAILABLE" : "AUTHENTICATION_REQUIRED"
-    );
-  });
+      req.loomLinkAdmin = user;
+      next();
+    }).catch((error) => {
+      if (error instanceof LocalAdminError) {
+        sendError(res, error.status, error.code);
+        return;
+      }
+      if (error instanceof HttpError && error.statusCode === 403) {
+        if (error.message === "Invalid session cookie" || error.message === "User not found") {
+          sendError(res, 401, "AUTHENTICATION_REQUIRED");
+        } else if (error.message === "Failed to sync user info") {
+          sendError(res, 503, "AUTHENTICATION_UNAVAILABLE");
+        } else {
+          sendError(res, 403, "ADMIN_REQUIRED");
+        }
+        return;
+      }
+      sendError(
+        res,
+        isDatabaseConfigured() ? 503 : 401,
+        isDatabaseConfigured() ? "DATABASE_UNAVAILABLE" : "AUTHENTICATION_REQUIRED"
+      );
+    });
+  };
 }
 function currentAdmin(req) {
   const user = req.loomLinkAdmin;
@@ -1823,6 +2704,10 @@ function currentAdmin(req) {
 function requireAdminMutationHeader(req, res, next) {
   if (req.get("X-LoomLink-Admin") !== "1") {
     sendError(res, 403, "CSRF_HEADER_REQUIRED");
+    return;
+  }
+  if (!localAdminMutationOriginAllowed(req)) {
+    sendError(res, 403, "CSRF_REQUIRED");
     return;
   }
   next();
@@ -1877,7 +2762,7 @@ function productIdFromRequest(req) {
 function registerProductRoutes(app) {
   app.get(
     "/api/admin/products",
-    requireAdmin,
+    requireAdmin("products.view"),
     asyncRoute(async (_req, res) => {
       const products3 = await listAdminProducts();
       res.json({ products: products3 });
@@ -1885,7 +2770,7 @@ function registerProductRoutes(app) {
   );
   app.post(
     "/api/admin/products",
-    requireAdmin,
+    requireAdmin("products.create"),
     requireAdminMutationHeader,
     parseJsonBody,
     asyncRoute(async (req, res) => {
@@ -1898,7 +2783,7 @@ function registerProductRoutes(app) {
   );
   app.patch(
     "/api/admin/products/:id",
-    requireAdmin,
+    requireAdmin("products.edit"),
     requireAdminMutationHeader,
     parseJsonBody,
     asyncRoute(async (req, res) => {
@@ -1913,17 +2798,17 @@ function registerProductRoutes(app) {
   );
   app.delete(
     "/api/admin/products/:id",
-    requireAdmin,
+    requireAdmin("products.delete"),
     requireAdminMutationHeader,
     asyncRoute(async (req, res) => {
       const id = productIdFromRequest(req);
-      await softDeleteProduct(id);
+      await softDeleteProduct(id, currentAdmin(req).openId);
       res.status(204).end();
     })
   );
   app.post(
     "/api/admin/product-images",
-    requireAdmin,
+    requireAdmin(["products.create", "products.edit"]),
     requireAdminMutationHeader,
     parseRawImageBody,
     asyncRoute(async (req, res) => {
@@ -1945,17 +2830,17 @@ function registerProductRoutes(app) {
 import express3 from "express";
 
 // server/orderRepository.ts
-import { createHash as createHash2, randomBytes, randomUUID as randomUUID3 } from "node:crypto";
+import { createHash as createHash2, randomBytes as randomBytes2, randomUUID as randomUUID5 } from "node:crypto";
 import {
-  and as and2,
-  asc,
+  and as and3,
+  asc as asc2,
   count,
   desc as desc2,
-  eq as eq3,
+  eq as eq4,
   inArray,
-  isNull as isNull2,
-  like,
-  or,
+  isNull as isNull3,
+  like as like2,
+  or as or2,
   sql as sql2
 } from "drizzle-orm";
 
@@ -2322,7 +3207,14 @@ function duplicateKey(error) {
   return false;
 }
 async function requireActor(tx, openId, roles) {
-  const [actor] = await tx.select({ id: users.id, openId: users.openId, role: users.role }).from(users).where(eq3(users.openId, openId)).limit(1).for("update");
+  try {
+    await assertLocalPermissionInTransaction(tx, openId, "orders.manage");
+  } catch (error) {
+    if (error instanceof LocalAdminError)
+      throw new OrderApiError(error.status, error.code);
+    throw error;
+  }
+  const [actor] = await tx.select({ id: users.id, openId: users.openId, role: users.role }).from(users).where(eq4(users.openId, openId)).limit(1).for("update");
   if (!actor || !roles.includes(actor.role)) {
     throw new OrderApiError(
       403,
@@ -2332,21 +3224,21 @@ async function requireActor(tx, openId, roles) {
   return actor;
 }
 async function selectOrderForUpdate(tx, id) {
-  const [order] = await tx.select().from(orders).where(eq3(orders.id, id)).limit(1).for("update");
+  const [order] = await tx.select().from(orders).where(eq4(orders.id, id)).limit(1).for("update");
   if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
   return order;
 }
 async function adminOrder(tx, order) {
   const [items, events] = await Promise.all([
-    tx.select().from(orderItems).where(eq3(orderItems.orderId, order.id)).orderBy(asc(orderItems.productId)),
-    tx.select().from(orderEvents).where(eq3(orderEvents.orderId, order.id)).orderBy(asc(orderEvents.id))
+    tx.select().from(orderItems).where(eq4(orderItems.orderId, order.id)).orderBy(asc2(orderItems.productId)),
+    tx.select().from(orderEvents).where(eq4(orderEvents.orderId, order.id)).orderBy(asc2(orderEvents.id))
   ]);
   return toAdminOrder(order, items, events);
 }
 async function publicOrder(tx, order) {
   const [events, items] = await Promise.all([
-    tx.select().from(orderEvents).where(eq3(orderEvents.orderId, order.id)).orderBy(asc(orderEvents.id)),
-    tx.select().from(orderItems).where(eq3(orderItems.orderId, order.id)).orderBy(asc(orderItems.productId))
+    tx.select().from(orderEvents).where(eq4(orderEvents.orderId, order.id)).orderBy(asc2(orderEvents.id)),
+    tx.select().from(orderItems).where(eq4(orderItems.orderId, order.id)).orderBy(asc2(orderItems.productId))
   ]);
   return toPublicOrder(order, events, items);
 }
@@ -2359,7 +3251,7 @@ function ensurePaymentReportableState(order) {
     throw new OrderApiError(409, "INVALID_PAYMENT_TRANSITION");
 }
 function createOrderRepository(databaseProvider = getDb) {
-  async function database2() {
+  async function database3() {
     const db = await databaseProvider();
     if (!db) throw new OrderApiError(503, "DATABASE_UNAVAILABLE");
     return db;
@@ -2367,10 +3259,10 @@ function createOrderRepository(databaseProvider = getDb) {
   async function createOrder2(rawInput) {
     const input = parseCreateOrder(rawInput);
     const requestHash = canonicalHash(input);
-    const db = await database2();
+    const db = await database3();
     try {
       const result = await db.transaction(async (tx) => {
-        const [existing] = await tx.select().from(orders).where(eq3(orders.idempotencyKey, input.idempotencyKey)).limit(1);
+        const [existing] = await tx.select().from(orders).where(eq4(orders.idempotencyKey, input.idempotencyKey)).limit(1);
         if (existing) {
           if (existing.requestHash !== requestHash)
             throw new OrderApiError(409, "IDEMPOTENCY_KEY_REUSED");
@@ -2378,9 +3270,9 @@ function createOrderRepository(databaseProvider = getDb) {
         }
         const productIds = input.items.map((item) => item.productId);
         const published = await tx.select().from(products).where(
-          and2(
-            eq3(products.published, true),
-            isNull2(products.deletedAt),
+          and3(
+            eq4(products.published, true),
+            isNull3(products.deletedAt),
             inArray(products.id, productIds)
           )
         ).for("update");
@@ -2401,7 +3293,7 @@ function createOrderRepository(databaseProvider = getDb) {
             throw new OrderApiError(400, "ORDER_TOTAL_OUT_OF_RANGE");
           }
           return {
-            id: randomUUID3(),
+            id: randomUUID5(),
             productId: product.id,
             names: JSON.parse(
               JSON.stringify(product.names)
@@ -2412,8 +3304,8 @@ function createOrderRepository(databaseProvider = getDb) {
           };
         });
         const now = /* @__PURE__ */ new Date();
-        const id = randomUUID3();
-        const reference = `LL-${randomBytes(16).toString("hex").toUpperCase()}`;
+        const id = randomUUID5();
+        const reference = `LL-${randomBytes2(16).toString("hex").toUpperCase()}`;
         const row = {
           id,
           reference,
@@ -2458,7 +3350,7 @@ function createOrderRepository(databaseProvider = getDb) {
       if (duplicateKey(error)) {
         try {
           const [existing] = await retryRead(
-            () => db.select().from(orders).where(eq3(orders.idempotencyKey, input.idempotencyKey)).limit(1)
+            () => db.select().from(orders).where(eq4(orders.idempotencyKey, input.idempotencyKey)).limit(1)
           );
           if (existing) {
             if (existing.requestHash !== requestHash)
@@ -2474,9 +3366,9 @@ function createOrderRepository(databaseProvider = getDb) {
   }
   async function getPublicOrder2(reference) {
     try {
-      const db = await database2();
+      const db = await database3();
       const [order] = await retryRead(
-        () => db.select().from(orders).where(eq3(orders.reference, reference)).limit(1)
+        () => db.select().from(orders).where(eq4(orders.reference, reference)).limit(1)
       );
       if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
       return await publicOrder(db, order);
@@ -2487,9 +3379,9 @@ function createOrderRepository(databaseProvider = getDb) {
   }
   async function assertPaymentReportableByReference(reference) {
     try {
-      const db = await database2();
+      const db = await database3();
       const [order] = await retryRead(
-        () => db.select().from(orders).where(eq3(orders.reference, reference)).limit(1)
+        () => db.select().from(orders).where(eq4(orders.reference, reference)).limit(1)
       );
       if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
       ensurePaymentReportableState(order);
@@ -2503,10 +3395,10 @@ function createOrderRepository(databaseProvider = getDb) {
     const bankReference = report.reference?.trim() ?? "";
     if (!bankReference && !slip)
       throw new OrderApiError(400, "PAYMENT_REFERENCE_OR_SLIP_REQUIRED");
-    const db = await database2();
+    const db = await database3();
     try {
       return await db.transaction(async (tx) => {
-        const [order] = await tx.select().from(orders).where(eq3(orders.reference, reference)).limit(1).for("update");
+        const [order] = await tx.select().from(orders).where(eq4(orders.reference, reference)).limit(1).for("update");
         if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
         ensurePaymentReportableState(order);
         const now = /* @__PURE__ */ new Date();
@@ -2517,7 +3409,7 @@ function createOrderRepository(databaseProvider = getDb) {
           reportedAt: now.toISOString(),
           ...slip ? { slip } : {}
         };
-        await tx.update(orders).set({ paymentState: "reported", paymentReport, updatedAt: now }).where(eq3(orders.id, order.id));
+        await tx.update(orders).set({ paymentState: "reported", paymentReport, updatedAt: now }).where(eq4(orders.id, order.id));
         await tx.insert(orderEvents).values({
           orderId: order.id,
           kind: "payment",
@@ -2554,9 +3446,9 @@ function createOrderRepository(databaseProvider = getDb) {
   }
   async function getPaymentSlipMetadata2(id) {
     try {
-      const db = await database2();
+      const db = await database3();
       const [order] = await retryRead(
-        () => db.select().from(orders).where(eq3(orders.id, id)).limit(1)
+        () => db.select().from(orders).where(eq4(orders.id, id)).limit(1)
       );
       if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
       const report = order.paymentReport;
@@ -2576,24 +3468,24 @@ function createOrderRepository(databaseProvider = getDb) {
   }
   async function listAdminOrders2(input) {
     try {
-      const db = await database2();
+      const db = await database3();
       const pageSize = 25;
       const conditions = [];
       if (input.payment)
-        conditions.push(eq3(orders.paymentState, input.payment));
+        conditions.push(eq4(orders.paymentState, input.payment));
       if (input.fulfillment)
-        conditions.push(eq3(orders.fulfillmentState, input.fulfillment));
+        conditions.push(eq4(orders.fulfillmentState, input.fulfillment));
       if (input.search) {
         const term = `%${input.search.replace(/[\\%_]/g, "\\$&")}%`;
         conditions.push(
-          or(
-            like(orders.reference, term),
-            like(orders.customerName, term),
-            like(orders.contact, term)
+          or2(
+            like2(orders.reference, term),
+            like2(orders.customerName, term),
+            like2(orders.contact, term)
           )
         );
       }
-      const where = conditions.length ? and2(...conditions) : void 0;
+      const where = conditions.length ? and3(...conditions) : void 0;
       const [rows, countRow, salesRow] = await Promise.all([
         retryRead(
           () => db.select().from(orders).where(where).orderBy(desc2(orders.createdAt), desc2(orders.id)).limit(pageSize + 1).offset((input.page - 1) * pageSize)
@@ -2631,9 +3523,9 @@ function createOrderRepository(databaseProvider = getDb) {
   }
   async function getAdminOrder2(id) {
     try {
-      const db = await database2();
+      const db = await database3();
       const [order] = await retryRead(
-        () => db.select().from(orders).where(eq3(orders.id, id)).limit(1)
+        () => db.select().from(orders).where(eq4(orders.id, id)).limit(1)
       );
       if (!order) throw new OrderApiError(404, "ORDER_NOT_FOUND");
       return await adminOrder(db, order);
@@ -2643,7 +3535,7 @@ function createOrderRepository(databaseProvider = getDb) {
     }
   }
   async function decidePayment2(id, decision, note, actorOpenId) {
-    const db = await database2();
+    const db = await database3();
     try {
       await db.transaction(async (tx) => {
         const actor = await requireActor(tx, actorOpenId, ["staff", "admin"]);
@@ -2659,7 +3551,7 @@ function createOrderRepository(databaseProvider = getDb) {
             throw new OrderApiError(409, "PAYMENT_AMOUNT_MISMATCH");
         }
         const now = /* @__PURE__ */ new Date();
-        await tx.update(orders).set({ paymentState: decision, updatedAt: now }).where(eq3(orders.id, id));
+        await tx.update(orders).set({ paymentState: decision, updatedAt: now }).where(eq4(orders.id, id));
         await tx.insert(orderEvents).values({
           orderId: id,
           kind: "payment",
@@ -2678,7 +3570,7 @@ function createOrderRepository(databaseProvider = getDb) {
     }
   }
   async function advanceFulfillment2(id, state, note, actorOpenId) {
-    const db = await database2();
+    const db = await database3();
     try {
       await db.transaction(async (tx) => {
         const actor = await requireActor(tx, actorOpenId, ["staff", "admin"]);
@@ -2689,7 +3581,7 @@ function createOrderRepository(databaseProvider = getDb) {
         if (!expected || state !== expected)
           throw new OrderApiError(409, "INVALID_FULFILLMENT_TRANSITION");
         const now = /* @__PURE__ */ new Date();
-        await tx.update(orders).set({ fulfillmentState: state, updatedAt: now }).where(eq3(orders.id, id));
+        await tx.update(orders).set({ fulfillmentState: state, updatedAt: now }).where(eq4(orders.id, id));
         await tx.insert(orderEvents).values({
           orderId: id,
           kind: "fulfillment",
@@ -2708,13 +3600,13 @@ function createOrderRepository(databaseProvider = getDb) {
     }
   }
   async function updateShipping2(id, shippingLak, note, actorOpenId) {
-    const db = await database2();
+    const db = await database3();
     try {
       await db.transaction(async (tx) => {
         const actor = await requireActor(tx, actorOpenId, ["staff", "admin"]);
         const order = await selectOrderForUpdate(tx, id);
         const now = /* @__PURE__ */ new Date();
-        await tx.update(orders).set({ shippingLak, updatedAt: now }).where(eq3(orders.id, id));
+        await tx.update(orders).set({ shippingLak, updatedAt: now }).where(eq4(orders.id, id));
         await tx.insert(orderEvents).values({
           orderId: id,
           kind: "shipping",
@@ -2734,10 +3626,10 @@ function createOrderRepository(databaseProvider = getDb) {
   }
   async function listStaff2(search) {
     try {
-      const db = await database2();
-      const where = search ? or(
-        like(users.name, `%${search.replace(/[\\%_]/g, "\\$&")}%`),
-        like(users.email, `%${search.replace(/[\\%_]/g, "\\$&")}%`)
+      const db = await database3();
+      const where = search ? or2(
+        like2(users.name, `%${search.replace(/[\\%_]/g, "\\$&")}%`),
+        like2(users.email, `%${search.replace(/[\\%_]/g, "\\$&")}%`)
       ) : void 0;
       const rows = await retryRead(
         () => db.select({
@@ -2746,7 +3638,7 @@ function createOrderRepository(databaseProvider = getDb) {
           email: users.email,
           role: users.role,
           lastSignedIn: users.lastSignedIn
-        }).from(users).where(where).orderBy(asc(users.id)).limit(1e3)
+        }).from(users).where(where).orderBy(asc2(users.id)).limit(1e3)
       );
       return rows.map((row) => ({
         id: row.id,
@@ -2761,10 +3653,11 @@ function createOrderRepository(databaseProvider = getDb) {
     }
   }
   async function changeStaffRole2(id, role, actorOpenId) {
-    const db = await database2();
+    if (isLocalAdminMode()) throw new OrderApiError(403, "PERMISSION_DENIED");
+    const db = await database3();
     try {
       await db.transaction(async (tx) => {
-        const lockedUsers = await tx.select({ id: users.id, openId: users.openId, role: users.role }).from(users).orderBy(asc(users.id)).for("update");
+        const lockedUsers = await tx.select({ id: users.id, openId: users.openId, role: users.role }).from(users).orderBy(asc2(users.id)).for("update");
         const actor = lockedUsers.find((user) => user.openId === actorOpenId);
         if (!actor || actor.role !== "admin")
           throw new OrderApiError(403, "ADMIN_REQUIRED");
@@ -2774,16 +3667,16 @@ function createOrderRepository(databaseProvider = getDb) {
           throw new OrderApiError(409, "LAST_ADMIN_REQUIRED");
         }
         if (target.role !== role)
-          await tx.update(users).set({ role }).where(eq3(users.id, id));
+          await tx.update(users).set({ role }).where(eq4(users.id, id));
       });
-      const dbAgain = await database2();
+      const dbAgain = await database3();
       const [row] = await dbAgain.select({
         id: users.id,
         name: users.name,
         email: users.email,
         role: users.role,
         lastSignedIn: users.lastSignedIn
-      }).from(users).where(eq3(users.id, id)).limit(1);
+      }).from(users).where(eq4(users.id, id)).limit(1);
       if (!row) throw new OrderApiError(404, "ACCOUNT_NOT_FOUND");
       return {
         id: row.id,
@@ -2831,8 +3724,8 @@ import {
   createCipheriv,
   createDecipheriv,
   hkdfSync,
-  randomBytes as randomBytes2,
-  randomUUID as randomUUID4
+  randomBytes as randomBytes3,
+  randomUUID as randomUUID6
 } from "node:crypto";
 import sharp2 from "sharp";
 var MAX_PAYMENT_SLIP_BYTES = 5 * 1024 * 1024;
@@ -2874,7 +3767,7 @@ function orderAad(orderId) {
   return Buffer.from(`${ORDER_AAD_CONTEXT}${orderId}`, "utf8");
 }
 function encryptForOrder(orderId, plaintext) {
-  const iv = randomBytes2(IV_BYTES);
+  const iv = randomBytes3(IV_BYTES);
   const cipher = createCipheriv("aes-256-gcm", deriveEncryptionKey(), iv);
   cipher.setAAD(orderAad(orderId));
   const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
@@ -3023,7 +3916,7 @@ async function uploadPaymentSlip(input, orderId) {
     if (error instanceof OrderApiError) throw error;
     throw new OrderApiError(503, "SLIP_ENCRYPTION_UNAVAILABLE");
   }
-  const requestedKey = `private/payment-slips/${randomUUID4()}.bin`;
+  const requestedKey = `private/payment-slips/${randomUUID6()}.bin`;
   let stored;
   try {
     stored = await storagePut(
@@ -3094,11 +3987,16 @@ function asyncRoute2(handler) {
     void handler(req, res).catch((error) => sendThrownError2(res, error));
   };
 }
-function requireRoles(roles) {
+function requireRoles(roles, permission) {
   return (req, res, next) => {
     res.set("Cache-Control", "no-store");
     void sdk.authenticateRequest(req).then((user) => {
-      if (!roles.includes(user.role)) {
+      const localMode = !!user.localAdmin || process.env.MARKETMATE_AUTH_PROVIDER === "username-password";
+      if (localMode && (!permission || !adminPermissionAllowed(user, permission))) {
+        sendError2(res, 403, "PERMISSION_DENIED");
+        return;
+      }
+      if (!localMode && !roles.includes(user.role)) {
         sendError2(
           res,
           roles.length === 1 && roles[0] === "admin" ? 403 : 403,
@@ -3109,6 +4007,10 @@ function requireRoles(roles) {
       req.loomLinkUser = user;
       next();
     }).catch((error) => {
+      if (error instanceof LocalAdminError) {
+        sendError2(res, error.status, error.code);
+        return;
+      }
       if (error instanceof HttpError && error.statusCode === 403) {
         if (error.message === "Invalid session cookie" || error.message === "User not found") {
           sendError2(res, 401, "AUTHENTICATION_REQUIRED");
@@ -3140,6 +4042,10 @@ function requireMutationHeader(header) {
   return (req, res, next) => {
     if (req.get(header) !== "1") {
       sendError2(res, 403, "CSRF_HEADER_REQUIRED");
+      return;
+    }
+    if (header === "X-LoomLink-Admin" && !localAdminMutationOriginAllowed(req)) {
+      sendError2(res, 403, "CSRF_REQUIRED");
       return;
     }
     next();
@@ -3229,7 +4135,7 @@ function registerOrderRoutes(app) {
   );
   app.get(
     "/api/admin/orders",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.view"),
     asyncRoute2(async (req, res) => {
       const filters = parseAdminOrderQuery(
         req.query
@@ -3240,7 +4146,7 @@ function registerOrderRoutes(app) {
   );
   app.get(
     "/api/admin/orders/:id",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.view"),
     asyncRoute2(async (req, res) => {
       const order = await getAdminOrder(parseOrderId(req.params.id));
       res.set("Cache-Control", "no-store").json({ order });
@@ -3248,7 +4154,7 @@ function registerOrderRoutes(app) {
   );
   app.get(
     "/api/admin/orders/:id/payment-slip",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.view"),
     asyncRoute2(async (req, res) => {
       const { orderId, slip } = await getPaymentSlipMetadata(
         parseOrderId(req.params.id)
@@ -3267,7 +4173,7 @@ function registerOrderRoutes(app) {
   );
   app.post(
     "/api/admin/orders/:id/payment",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.manage"),
     requireMutationHeader("X-LoomLink-Admin"),
     parseJsonBody2(),
     asyncRoute2(async (req, res) => {
@@ -3283,7 +4189,7 @@ function registerOrderRoutes(app) {
   );
   app.post(
     "/api/admin/orders/:id/fulfillment",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.manage"),
     requireMutationHeader("X-LoomLink-Admin"),
     parseJsonBody2(),
     asyncRoute2(async (req, res) => {
@@ -3299,7 +4205,7 @@ function registerOrderRoutes(app) {
   );
   app.patch(
     "/api/admin/orders/:id/shipping",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.manage"),
     requireMutationHeader("X-LoomLink-Admin"),
     parseJsonBody2(),
     asyncRoute2(async (req, res) => {
@@ -3346,9 +4252,9 @@ function registerOrderRoutes(app) {
 }
 
 // server/firebaseAuthRoutes.ts
-import { randomBytes as randomBytes3, timingSafeEqual } from "node:crypto";
+import { randomBytes as randomBytes4, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 import express4 from "express";
-import { parse as parseCookieHeader4 } from "cookie";
+import { parse as parseCookieHeader5 } from "cookie";
 var CSRF_COOKIE_NAME = "__Secure-marketmate_firebase_csrf_marketmate_stage2";
 var CSRF_TTL_MS = 10 * 60 * 1e3;
 var SESSION_TTL_MS = 8 * 60 * 60 * 1e3;
@@ -3458,7 +4364,7 @@ function nonceMatches(bodyNonce, cookieNonce) {
   if (!cookieNonce) return false;
   const body = Buffer.from(bodyNonce, "utf8");
   const cookie = Buffer.from(cookieNonce, "utf8");
-  return body.length === cookie.length && timingSafeEqual(body, cookie);
+  return body.length === cookie.length && timingSafeEqual2(body, cookie);
 }
 function isVerifiedPasswordToken(decoded) {
   const claims = decoded;
@@ -3479,7 +4385,7 @@ function isInvalidFirebaseCredential2(error) {
   ])).has(code);
 }
 async function createFirebaseSession(req, res, body) {
-  const cookies = parseCookieHeader4(req.headers.cookie ?? "");
+  const cookies = parseCookieHeader5(req.headers.cookie ?? "");
   if (!nonceMatches(body.csrfToken, cookies[CSRF_COOKIE_NAME])) {
     sendError3(res, 403, "CSRF_REQUIRED");
     return;
@@ -3560,7 +4466,7 @@ function registerFirebaseAuthRoutes(app) {
   if (!isFirebasePasswordMode()) return;
   const rateLimit = routeRateLimiter();
   app.get("/api/auth/firebase/csrf", noStore, rateLimit, (_req, res) => {
-    const csrfToken = randomBytes3(32).toString("base64url");
+    const csrfToken = randomBytes4(32).toString("base64url");
     res.cookie(CSRF_COOKIE_NAME, csrfToken, {
       ...csrfCookieOptions(),
       maxAge: CSRF_TTL_MS
@@ -3585,12 +4491,375 @@ function registerFirebaseAuthRoutes(app) {
   );
 }
 
+// server/localAdminRoutes.ts
+import { randomBytes as randomBytes5, createHash as createHash3, timingSafeEqual as timingSafeEqual3 } from "node:crypto";
+import express5 from "express";
+import { parse as parseCookieHeader6 } from "cookie";
+var JSON_BODY_LIMIT4 = "16kb";
+var RATE_WINDOW_MS3 = 15 * 60 * 1e3;
+var MAX_RATE_KEYS3 = 4096;
+var RATE_LIMITS2 = {
+  login: 30,
+  setup: 10,
+  password: 30,
+  read: 300,
+  management: 120
+};
+var GLOBAL_LIMIT = 12e3;
+var rateWindows2 = /* @__PURE__ */ new Map();
+var rateRequestCount = 0;
+var globalWindow = { startedAt: Date.now(), count: 0 };
+function sendError4(res, status, code) {
+  res.set("Cache-Control", "no-store").status(status).json({ error: code });
+}
+function noStore2(_req, res, next) {
+  res.set("Cache-Control", "no-store");
+  next();
+}
+function asyncRoute3(handler) {
+  return (req, res, _next) => {
+    void handler(req, res).catch((error) => sendThrownError3(res, error));
+  };
+}
+function sendThrownError3(res, error) {
+  if (error instanceof LocalAdminError) {
+    sendError4(res, error.status, error.code);
+    return;
+  }
+  const statusCode = error && typeof error === "object" && "statusCode" in error ? Number(error.statusCode) : 0;
+  if (statusCode === 403) {
+    sendError4(res, 401, "AUTHENTICATION_REQUIRED");
+    return;
+  }
+  sendError4(res, 503, "AUTHENTICATION_UNAVAILABLE");
+}
+function clientAddress2(req) {
+  const raw = req.socket.remoteAddress ?? "unknown";
+  return raw.startsWith("::ffff:") ? raw.slice(7) : raw;
+}
+function boundedRateLimit() {
+  return (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    const now = Date.now();
+    if (now - globalWindow.startedAt >= RATE_WINDOW_MS3) {
+      globalWindow = { startedAt: now, count: 0 };
+    }
+    if (globalWindow.count >= GLOBAL_LIMIT) {
+      sendError4(res, 429, "RATE_LIMITED");
+      return;
+    }
+    globalWindow.count += 1;
+    if ((++rateRequestCount & 63) === 0) {
+      for (const [key2, window2] of rateWindows2) {
+        if (now - window2.startedAt >= RATE_WINDOW_MS3) rateWindows2.delete(key2);
+      }
+    }
+    const category = req.path === "/api/auth/local/login" ? "login" : req.path === "/api/auth/local/setup" ? "setup" : req.path === "/api/auth/local/change-password" ? "password" : req.method === "GET" ? "read" : "management";
+    const key = `${category}:${clientAddress2(req)}`;
+    let window = rateWindows2.get(key);
+    if (!window || now - window.startedAt >= RATE_WINDOW_MS3) {
+      if (!window && rateWindows2.size >= MAX_RATE_KEYS3) {
+        for (const [entry, candidate] of rateWindows2) {
+          if (now - candidate.startedAt >= RATE_WINDOW_MS3)
+            rateWindows2.delete(entry);
+        }
+        if (rateWindows2.size >= MAX_RATE_KEYS3) {
+          sendError4(res, 429, "RATE_LIMITED");
+          return;
+        }
+      }
+      window = { startedAt: now, count: 0 };
+      rateWindows2.set(key, window);
+    }
+    if (window.count >= RATE_LIMITS2[category]) {
+      sendError4(res, 429, "RATE_LIMITED");
+      return;
+    }
+    window.count += 1;
+    next();
+  };
+}
+function isLocalAdminMutationCsrfValid(input) {
+  if (input.authHeader !== "1" || input.origin !== input.configuredOrigin || !input.csrfHeader || !input.csrfCookie)
+    return false;
+  const cookieDigest = createHash3("sha256").update(input.csrfCookie, "utf8").digest();
+  const headerDigest = createHash3("sha256").update(input.csrfHeader, "utf8").digest();
+  return timingSafeEqual3(cookieDigest, headerDigest);
+}
+function requireMutationProtection(req, res, next) {
+  const config = getLocalAdminRuntimeConfig();
+  if (!config) {
+    sendError4(res, 503, "AUTHENTICATION_UNAVAILABLE");
+    return;
+  }
+  const cookieNonce = parseCookieHeader6(req.headers.cookie ?? "")[LOCAL_ADMIN_CSRF_COOKIE];
+  if (!isLocalAdminMutationCsrfValid({
+    origin: req.get("Origin"),
+    configuredOrigin: config.publicOrigin,
+    authHeader: req.get("X-MarketMate-Auth"),
+    csrfHeader: req.get("X-CSRF-Token"),
+    csrfCookie: cookieNonce
+  })) {
+    sendError4(res, 403, "CSRF_REQUIRED");
+    return;
+  }
+  next();
+}
+function parseJsonBody3(req, res, next) {
+  if (!req.is(["application/json", "application/*+json"])) {
+    sendError4(res, 400, "INVALID_INPUT");
+    return;
+  }
+  express5.json({ limit: JSON_BODY_LIMIT4 })(req, res, (error) => {
+    if (!error) return next();
+    sendError4(res, 400, "INVALID_INPUT");
+  });
+}
+function isPlainObject(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+function hasExactKeys(value, required, optional = []) {
+  if (!isPlainObject(value)) return false;
+  const keys = Object.keys(value);
+  return required.every((key) => keys.includes(key)) && keys.every((key) => required.includes(key) || optional.includes(key));
+}
+function constantTimeSecretMatches(candidate, expected) {
+  const left = createHash3("sha256").update(candidate, "utf8").digest();
+  const right = createHash3("sha256").update(expected, "utf8").digest();
+  return timingSafeEqual3(left, right);
+}
+async function requirePermission(req, permission) {
+  const user = await authenticateLocalAdminRequest(req);
+  if (user.localAdmin?.mustChangePassword)
+    throw new LocalAdminError(403, "PASSWORD_CHANGE_REQUIRED");
+  if (!user.localAdmin || !hasAdminPermission(user, permission))
+    throw new LocalAdminError(403, "PERMISSION_DENIED");
+  return user;
+}
+function toAccountResponse(row) {
+  return {
+    id: row.user.id,
+    username: row.account.username,
+    name: row.user.name ?? "",
+    isSuperAdmin: row.account.isSuperAdmin,
+    permissions: row.account.permissions,
+    mustChangePassword: row.account.mustChangePassword,
+    disabled: Boolean(row.account.disabledAt),
+    lastSignedIn: row.user.lastSignedIn instanceof Date ? row.user.lastSignedIn.toISOString() : new Date(row.user.lastSignedIn).toISOString()
+  };
+}
+function registerLocalAdminRoutes(app) {
+  if (!isLocalAdminMode()) return;
+  const rateLimit = boundedRateLimit();
+  app.get(
+    "/api/auth/local/status",
+    noStore2,
+    rateLimit,
+    asyncRoute3(async (_req, res) => {
+      if (!getLocalAdminRuntimeConfig()) {
+        sendError4(res, 503, "AUTHENTICATION_UNAVAILABLE");
+        return;
+      }
+      const status = await getLocalAdminSetupStatus();
+      res.set("Cache-Control", "no-store").json(status);
+    })
+  );
+  app.get("/api/auth/local/csrf", noStore2, rateLimit, (_req, res) => {
+    if (!getLocalAdminRuntimeConfig()) {
+      sendError4(res, 503, "AUTHENTICATION_UNAVAILABLE");
+      return;
+    }
+    const csrfToken = randomBytes5(32).toString("base64url");
+    res.cookie(LOCAL_ADMIN_CSRF_COOKIE, csrfToken, {
+      ...localAdminCookieOptions(),
+      maxAge: LOCAL_ADMIN_CSRF_TTL_MS
+    });
+    res.set("Cache-Control", "no-store").json({ csrfToken });
+  });
+  app.post(
+    "/api/auth/local/setup",
+    noStore2,
+    rateLimit,
+    requireMutationProtection,
+    parseJsonBody3,
+    asyncRoute3(async (req, res) => {
+      if (!hasExactKeys(req.body, ["setupToken", "password"]) || typeof req.body.setupToken !== "string" || typeof req.body.password !== "string") {
+        sendError4(res, 400, "INVALID_INPUT");
+        return;
+      }
+      const config = getLocalAdminRuntimeConfig();
+      if (!config) {
+        sendError4(res, 503, "AUTHENTICATION_UNAVAILABLE");
+        return;
+      }
+      if (!constantTimeSecretMatches(req.body.setupToken, config.setupToken)) {
+        sendError4(res, 403, "SETUP_CLOSED");
+        return;
+      }
+      const created = await createInitialLocalAdmin(
+        SUPER_ADMIN_USERNAME,
+        req.body.password
+      );
+      await setLocalAdminSessionCookie(
+        res,
+        created.user.openId,
+        created.account.sessionVersion
+      );
+      clearLocalAdminCsrfCookie(res);
+      res.set("Cache-Control", "no-store").status(201).json({ ok: true });
+    })
+  );
+  app.post(
+    "/api/auth/local/login",
+    noStore2,
+    rateLimit,
+    requireMutationProtection,
+    parseJsonBody3,
+    asyncRoute3(async (req, res) => {
+      if (!hasExactKeys(req.body, ["username", "password"]) || typeof req.body.username !== "string" || req.body.username.length > 128 || typeof req.body.password !== "string" || req.body.password.length > 128) {
+        sendError4(res, 401, "INVALID_CREDENTIALS");
+        return;
+      }
+      const current = await authenticateLocalAdmin(
+        req.body.username,
+        req.body.password
+      );
+      if (!current) {
+        sendError4(res, 401, "INVALID_CREDENTIALS");
+        return;
+      }
+      await setLocalAdminSessionCookie(
+        res,
+        current.user.openId,
+        current.account.sessionVersion
+      );
+      clearLocalAdminCsrfCookie(res);
+      res.set("Cache-Control", "no-store").json({
+        ok: true,
+        mustChangePassword: current.account.mustChangePassword
+      });
+    })
+  );
+  app.post(
+    "/api/auth/local/change-password",
+    noStore2,
+    rateLimit,
+    requireMutationProtection,
+    parseJsonBody3,
+    asyncRoute3(async (req, res) => {
+      if (!hasExactKeys(req.body, ["currentPassword", "password"]) || typeof req.body.currentPassword !== "string" || typeof req.body.password !== "string") {
+        sendError4(res, 400, "INVALID_INPUT");
+        return;
+      }
+      const user = await authenticateLocalAdminRequest(req);
+      const updated = await changeLocalAdminPassword(
+        user.openId,
+        req.body.currentPassword,
+        req.body.password
+      );
+      await setLocalAdminSessionCookie(
+        res,
+        updated.openId,
+        updated.sessionVersion
+      );
+      clearLocalAdminCsrfCookie(res);
+      res.set("Cache-Control", "no-store").json({ ok: true, mustChangePassword: false });
+    })
+  );
+  app.post(
+    "/api/auth/local/logout",
+    noStore2,
+    rateLimit,
+    requireMutationProtection,
+    asyncRoute3(async (req, res) => {
+      await logoutLocalAdminSession(req, res);
+      res.set("Cache-Control", "no-store").json({ ok: true });
+    })
+  );
+  app.get(
+    "/api/admin/users",
+    noStore2,
+    rateLimit,
+    asyncRoute3(async (req, res) => {
+      await requirePermission(req, "users.view");
+      if (Object.keys(req.query).some((key) => key !== "search") || req.query.search !== void 0 && typeof req.query.search !== "string") {
+        sendError4(res, 400, "INVALID_INPUT");
+        return;
+      }
+      const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+      if (search.length > 200) {
+        sendError4(res, 400, "INVALID_INPUT");
+        return;
+      }
+      res.set("Cache-Control", "no-store").json({ accounts: await listLocalAdminAccounts(search) });
+    })
+  );
+  app.post(
+    "/api/admin/users",
+    noStore2,
+    rateLimit,
+    requireMutationProtection,
+    parseJsonBody3,
+    asyncRoute3(async (req, res) => {
+      if (!hasExactKeys(
+        req.body,
+        ["username", "name", "password", "permissions"],
+        ["isSuperAdmin"]
+      )) {
+        sendError4(res, 400, "INVALID_INPUT");
+        return;
+      }
+      const actor = await requirePermission(req, "users.create");
+      const created = await createLocalAdminAccount(actor.openId, req.body);
+      res.set("Cache-Control", "no-store").status(201).json({ account: toAccountResponse(created) });
+    })
+  );
+  app.patch(
+    "/api/admin/users/:id",
+    noStore2,
+    rateLimit,
+    requireMutationProtection,
+    parseJsonBody3,
+    asyncRoute3(async (req, res) => {
+      if (!isPlainObject(req.body)) {
+        sendError4(res, 400, "INVALID_INPUT");
+        return;
+      }
+      const id = Number(req.params.id);
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        sendError4(res, 400, "INVALID_INPUT");
+        return;
+      }
+      const actor = await requirePermission(req, "users.edit");
+      const updated = await patchLocalAdminAccount(actor.openId, id, req.body);
+      res.set("Cache-Control", "no-store").json({ account: toAccountResponse(updated) });
+    })
+  );
+  app.delete(
+    "/api/admin/users/:id",
+    noStore2,
+    rateLimit,
+    requireMutationProtection,
+    asyncRoute3(async (req, res) => {
+      const id = Number(req.params.id);
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        sendError4(res, 400, "INVALID_INPUT");
+        return;
+      }
+      const actor = await requirePermission(req, "users.delete");
+      await disableLocalAdminAccount(actor.openId, id);
+      res.set("Cache-Control", "no-store").status(204).end();
+    })
+  );
+}
+
 // server/_core/index.ts
 async function startServer() {
-  const app = express5();
+  const app = express6();
   const server = createServer(app);
   const basePath = getServerBasePath();
   const firebasePasswordMode = isFirebasePasswordMode();
+  const localAdminMode = isLocalAdminMode();
   app.use((req, _res, next) => {
     req.url = stripApplicationBasePath(req.url, basePath);
     next();
@@ -3616,12 +4885,13 @@ async function startServer() {
   registerShopRoutes(app);
   registerOrderRoutes(app);
   if (firebasePasswordMode) registerFirebaseAuthRoutes(app);
-  app.use(express5.json({ limit: "50mb" }));
-  app.use(express5.urlencoded({ limit: "50mb", extended: true }));
+  if (localAdminMode) registerLocalAdminRoutes(app);
+  app.use(express6.json({ limit: "50mb" }));
+  app.use(express6.urlencoded({ limit: "50mb", extended: true }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
-  if (!firebasePasswordMode) registerOAuthRoutes(app);
+  if (!firebasePasswordMode && !localAdminMode) registerOAuthRoutes(app);
   app.use(
     "/api/trpc",
     createExpressMiddleware({

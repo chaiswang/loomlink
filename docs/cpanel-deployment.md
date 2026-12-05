@@ -1,6 +1,30 @@
 # MarketMate: เตรียม cPanel สำหรับ PWA และ Backend
 
-**สถานะ: ผู้ใช้อนุญาตให้ push ชุดเตรียมนี้ขึ้น GitHub แล้ว แต่ยังไม่ Deploy และยังไม่ยืนยันว่าโฮสติ้งรองรับครบ** ผู้ใช้เลือก Firebase Email/Password สำหรับ `/marketmate-stage2` เท่านั้น; การเลือกนี้ไม่เปลี่ยน provider ของ production. ไม่สั่งเปลี่ยน `marketmate.la`, DNS, SSL, ฐานข้อมูล หรือสิทธิ์ผู้ใช้ การ push โค้ดไม่ใช่การเปิดแอปตัวเต็ม; หากมี webhook/CI ภายนอกต้องตรวจพฤติกรรมแยกด้วย
+**สถานะ: เตรียมโค้ดเท่านั้น ยังไม่ Deploy และยังไม่ยืนยันว่าโฮสติ้งรองรับครบ** การเลือกใหม่วันที่ 5 ธันวาคม 2026 คือ Username/Password และสิทธิ์รายคนสำหรับ `/marketmate-stage2` เท่านั้น ตามหัวข้อถัดไป; คำแนะนำ Firebase ด้านล่างคงไว้สำหรับโหมดเดิม ไม่ใช่ขั้นตอนที่ต้องทำเพิ่มในโหมดใหม่. ไม่เปลี่ยน provider ของ production, `marketmate.la`, DNS, SSL, document root หรือฐานข้อมูลจริงระหว่างเตรียมโค้ด. การ push GitHub ไม่ใช่การเปิดใช้ฟีเจอร์; ห้าม Update from Remote/Deploy/restart จนได้รับอนุญาตแยก.
+
+## Username/Password Admin — Stage 2 เท่านั้น (โหมดใหม่ที่อนุมัติ)
+
+บัญชีล็อกอินแอปกับบัญชี MySQL แยกกันทั้งหมด แม้ชื่อ Super Admin `ztcpszw1_mangostorelao` จะเหมือนชื่อ MySQL user. รหัสของแอปให้เจ้าของตั้งเองในหน้า setup ไม่ใช่ password ใน `DATABASE_URL` และไม่ใช่รหัส Google/Firebase. โหมดนี้ไม่ต้องสร้างบัญชี Firebase/Firestore หรือ provision Firebase UID ใหม่; บัญชีและข้อมูลเดิมไม่ถูกลบหรือ link อัตโนมัติ. Production/default Manus OAuth คงเดิม.
+
+ตารางบัญชี local แยกจาก `users`; เก็บเฉพาะ scrypt hash พร้อม salt ไม่เก็บ plaintext. migration เพิ่มเฉพาะใน staging journal ของ `production-stage/drizzle/` และไม่เพิ่มลง root migration journal. Source schema อยู่ใน `drizzle/localAdminSchema.ts`; SQL ของ Stage 2 อยู่ `drizzle/staging/0003_local_admin.sql`. ห้ามใช้ root `db:push`/`db:migrate` สร้างหรือดูแลตาราง local เหล่านี้; การเปลี่ยน schema local ในอนาคตต้องเตรียม SQL additive และ overlay journal ใน staging package เช่นเดียวกัน โดยไม่ generate/drop ตารางจาก schema production. ไม่มี migration, seed, user, password, product หรือ order ถูกสร้างบนฐานจริงจากการ build/startup.
+
+### ก่อนเปิดใช้บน cPanel (ยังไม่ดำเนินการในรอบเตรียมโค้ด)
+
+เมื่อได้รับอนุญาตให้เปลี่ยน staging จริง ให้สำรองและยืนยัน Application Root `production-stage`, URL `/marketmate-stage2`, Node 22.12+ และฐาน `ztcpszw1_marketmate_stage` ที่แยกจาก production. แก้ HTTP 503/database unavailable ให้เชื่อมฐานได้ก่อน อย่าถือว่า health `database: ready` ยืนยันว่า schema auth/permissions ผ่านแล้ว. MySQL runtime user ต้องมีสิทธิ์อ่าน/เขียนข้อมูล; migration ต้องใช้สิทธิ์ DDL ที่เพียงพอผ่านผู้ปฏิบัติงานที่ได้รับอนุญาตแยก (สิทธิ์ SELECT/INSERT/UPDATE/DELETE อย่างเดียวสร้างตารางไม่ได้). อย่าเพิ่มสิทธิ์ Production.
+
+ตั้ง environment เฉพาะแอป Stage 2: `MARKETMATE_AUTH_PROVIDER=username-password`, `MARKETMATE_BASE_PATH=/marketmate-stage2`, `MARKETMATE_PUBLIC_ORIGIN=https://marketmate.la`, `DATABASE_URL` เฉพาะ staging, และ secret ใหม่สองค่า `APP_ADMIN_SESSION_SECRET` กับ `APP_ADMIN_SETUP_TOKEN` ซึ่งสุ่มอิสระอย่างน้อย 32 ตัวอักษรและไม่ซ้ำกัน. กรอกค่าลับใน cPanel โดยตรง ห้ามใส่ Git/browser/URL/แชต. runtime local auth ยอมรับชื่อฐาน `ztcpszw1_marketmate_stage` ตรงตัวเท่านั้น (รวม `DRIZZLE_DATABASE_URL` หากมี) และปฏิเสธ flag เป้าหมาย production. คง `MANUS_PROJECT_ID`, `MANUS_JWT_SECRET`, `MANUS_API_URL`, `MANUS_API_KEY` เดิมไว้สำหรับ storage/สลิป; ไม่ใช้ค่าพวกนี้หรือ MySQL password แทน local signing/setup secret. Firebase variables ไม่จำเป็นสำหรับ local mode และยังไม่ควรลบ key/config เดิมนอกขอบเขตที่อนุมัติ.
+
+หลังสำรองและยืนยันเป้าหมายอย่างอิสระ จึงรันจาก environment ของแอป staging ด้วยคำสั่ง `npm run check:env` และ (เฉพาะเมื่อได้รับอนุญาต migration) `npm run db:migrate:staging -- --confirm-staging=ztcpszw1_marketmate_stage`. Guard ตรวจชื่อฐานตรงกันและ `SELECT DATABASE()` ก่อนรัน แต่ไม่สามารถพิสูจน์ว่า staging แยกจาก production ได้เอง. Migration สร้างตารางและ singleton setup lock เท่านั้น ไม่สร้างบัญชีเริ่มต้น. ห้ามแก้ consumed flag เพื่อลัดขั้นตอน/เปิด setup กลับมา และห้ามแก้ journal เพื่อข้าม SQL ที่ล้มเหลว.
+
+เมื่อได้รับอนุญาต deploy/restart และ schema พร้อมแล้ว เปิดหน้า `/marketmate-stage2/admin`: ระบบจะแสดง setup เฉพาะก่อนสร้าง Super Admin ครั้งแรก. เจ้าของกรอก setup token จาก cPanel พร้อมตั้งรหัสผ่านใหม่ 12–128 ตัวอักษรและยืนยันรหัสเอง โดย username ถูกล็อกเป็น `ztcpszw1_mangostorelao`. Setup token คือกุญแจเปิดขั้นตอนแรก ไม่ใช่รหัสล็อกอินประจำ. การสร้างครั้งแรกใช้ transaction lock ป้องกันการ claim ซ้ำ; setup ปิดถาวรหลังสำเร็จ แม้ deactivate บัญชีภายหลัง. เก็บ secret ทั้งสองไว้ใน private environment ตามข้อกำหนด checker; consumed flag ป้องกันการเปิด setup ซ้ำแม้ token ยังอยู่.
+
+### สิทธิ์และการดูแลบัญชี
+
+Super Admin ได้ทุกสิทธิ์. บัญชีอื่นเลือกได้เฉพาะ Orders ดู/จัดการ, Products ดู/เพิ่ม/แก้ไข/ลบ, Users ดู/สร้าง/แก้ไข/ลบ โดยสิทธิ์เขียนต้องมีสิทธิ์ดูหมวดนั้นด้วย. Backend ตรวจทุก API และตรวจซ้ำก่อน mutation ภายใต้ transaction ไม่พึ่งซ่อนปุ่ม. เฉพาะ Super Admin มอบ/เปลี่ยนสิทธิ์ระดับสูงและดูแลบัญชี Super Admin; ผู้สร้างบัญชีทั่วไปมอบได้ไม่เกินสิทธิ์งานของตัวเองและมอบ Users permissions ต่อไม่ได้. บัญชีใหม่/รีเซ็ตรหัสผ่านต้องเปลี่ยนรหัสก่อนเข้าทำงาน; รหัสผ่านชั่วคราวต้องส่งผ่านช่องทางส่วนตัว ไม่ใส่แชตหรือเอกสารนี้.
+
+การลบคือ deactivate เก็บ users/order actor history ไว้และเพิกถอน session. ห้ามลบบัญชีตัวเองหรือถอด/ลบ Super Admin คนสุดท้าย. การเปลี่ยนรหัส/สิทธิ์/ปิดบัญชีทำให้ session เดิมใช้ต่อไม่ได้; session ใช้ cookie ชื่อ/Path เฉพาะ Stage 2 แบบ HttpOnly/Secure และมีอายุจำกัด. ป้องกัน CSRF ด้วย origin/header และ nonce ใน local auth/users APIs; มี rate limit และ account lockout. Browser ที่บล็อก third-party cookies อาจต้องเปิด staging ในแท็บปกติ ไม่ใช้ auth bypass.
+
+ก่อนถือว่าพร้อมจริง ต้องทดสอบบน Stage 2 ที่ได้รับอนุญาต: setup ครั้งเดียว, login/logout, เปลี่ยนรหัสครั้งแรก, หมดอายุ/เพิกถอน session, API อ่านอย่างเดียวเทียบกับแก้ไข, การป้องกันยกระดับสิทธิ์/ลบตัวเอง/last Super Admin และสลิป/storage โดยไม่สร้างสินค้า/ออร์เดอร์จริงโดยไม่ได้รับอนุญาต. การทดสอบ unit ด้วย mock และการ build ใน sandbox ไม่ใช่หลักฐานว่า cPanel/database/Login จริงพร้อมแล้ว.
 
 ## ทำไม HTML demo ใช้หลังบ้านและไอคอนใหม่ไม่ได้
 

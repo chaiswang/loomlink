@@ -31,7 +31,12 @@ import {
 import { orderAdminText as t, orderStateText } from "../lib/orderAdminText";
 import AdminPaymentSlip from "./AdminPaymentSlip";
 
-type Props = { language: Language; role: AccountRole };
+type Props = {
+  language: Language;
+  role: AccountRole;
+  canManage?: boolean;
+  queryScope?: string | number;
+};
 type Decision = "verified" | "rejected";
 
 const labelFor = (language: Language, state: string | null) =>
@@ -55,7 +60,12 @@ const eventText = (language: Language, kind: OrderEvent["kind"]) =>
           : "shippingEvent"
   );
 
-export default function AdminOrders({ language, role }: Props) {
+export default function AdminOrders({
+  language,
+  role,
+  canManage,
+  queryScope = "legacy",
+}: Props) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [payment, setPayment] = useState<PaymentState | "">("");
@@ -71,13 +81,13 @@ export default function AdminOrders({ language, role }: Props) {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const queue = useQuery({
-    queryKey: ["admin-orders", search, payment, fulfillment, page],
+    queryKey: ["admin-orders", queryScope, search, payment, fulfillment, page],
     queryFn: () => fetchAdminOrders({ search, payment, fulfillment, page }),
     retry: false,
     refetchOnWindowFocus: false,
   });
   const detail = useQuery({
-    queryKey: ["admin-order", orderId],
+    queryKey: ["admin-order", orderId, queryScope],
     queryFn: () => fetchAdminOrder(orderId!).then(result => result.order),
     enabled: Boolean(orderId),
     retry: false,
@@ -157,7 +167,7 @@ export default function AdminOrders({ language, role }: Props) {
   }
 
   async function savePaymentDecision() {
-    if (!order || !decision || !paymentNote.trim()) return;
+    if (!canManageOrders || !order || !decision || !paymentNote.trim()) return;
     const selectedDecision = decision;
     const note = paymentNote.trim();
     const saved = await reportAction(
@@ -171,7 +181,7 @@ export default function AdminOrders({ language, role }: Props) {
   }
 
   async function advanceFulfillment() {
-    if (!order || order.paymentState !== "verified") return;
+    if (!canManageOrders || !order || order.paymentState !== "verified") return;
     const next = nextFulfillmentState(order.fulfillmentState);
     if (!next) return;
     const note = fulfillmentNote.trim();
@@ -183,7 +193,7 @@ export default function AdminOrders({ language, role }: Props) {
   }
 
   async function saveShipping() {
-    if (!order) return;
+    if (!canManageOrders || !order) return;
     const trimmed = shippingValue.trim();
     const parsed = trimmed === "" ? null : Number(trimmed);
     if (parsed !== null && (!Number.isSafeInteger(parsed) || parsed < 0)) {
@@ -199,7 +209,7 @@ export default function AdminOrders({ language, role }: Props) {
   }
 
   const orders = queue.data?.orders ?? [];
-  const canReview = role === "admin" || role === "staff";
+  const canManageOrders = canManage ?? (role === "admin" || role === "staff");
   return (
     <section className="oa-root" aria-label={t(language, "orderQueue")}>
       <div
@@ -536,11 +546,11 @@ export default function AdminOrders({ language, role }: Props) {
                   ) : order.paymentReport ? (
                     <p className="oa-inline-note">{t(language, "noSlip")}</p>
                   ) : null}
-                  {order.paymentState === "reported" && canReview && (
+                  {order.paymentState === "reported" && canManageOrders && (
                     <div className="oa-decision-buttons">
                       <button
                         className="button button-orange"
-                        disabled={busy}
+                        disabled={busy || !canManageOrders}
                         onClick={() => {
                           setDecision("verified");
                           setPaymentNote("");
@@ -550,7 +560,7 @@ export default function AdminOrders({ language, role }: Props) {
                       </button>
                       <button
                         className="button admin-danger"
-                        disabled={busy}
+                        disabled={busy || !canManageOrders}
                         onClick={() => {
                           setDecision("rejected");
                           setPaymentNote("");
@@ -590,6 +600,7 @@ export default function AdminOrders({ language, role }: Props) {
                         <textarea
                           required
                           value={paymentNote}
+                          disabled={!canManageOrders || busy}
                           onChange={event => setPaymentNote(event.target.value)}
                           rows={3}
                           maxLength={1000}
@@ -598,14 +609,16 @@ export default function AdminOrders({ language, role }: Props) {
                       <div className="oa-decision-buttons">
                         <button
                           className="button button-outline"
-                          disabled={busy}
+                          disabled={busy || !canManageOrders}
                           onClick={() => setDecision(null)}
                         >
                           {t(language, "cancel")}
                         </button>
                         <button
                           className={`button ${decision === "rejected" ? "admin-danger" : "button-orange"}`}
-                          disabled={busy || !paymentNote.trim()}
+                          disabled={
+                            !canManageOrders || busy || !paymentNote.trim()
+                          }
                           onClick={() => void savePaymentDecision()}
                         >
                           {busy
@@ -650,6 +663,7 @@ export default function AdminOrders({ language, role }: Props) {
                         <textarea
                           rows={2}
                           value={fulfillmentNote}
+                          disabled={!canManageOrders || busy}
                           maxLength={1000}
                           onChange={event =>
                             setFulfillmentNote(event.target.value)
@@ -658,7 +672,7 @@ export default function AdminOrders({ language, role }: Props) {
                       </label>
                       <button
                         className="button button-orange"
-                        disabled={busy}
+                        disabled={!canManageOrders || busy}
                         onClick={() => void advanceFulfillment()}
                       >
                         {busy
@@ -686,6 +700,7 @@ export default function AdminOrders({ language, role }: Props) {
                         step="1"
                         inputMode="numeric"
                         value={shippingValue}
+                        disabled={!canManageOrders || busy}
                         onChange={event => setShippingValue(event.target.value)}
                         placeholder={t(language, "noShipping")}
                       />
@@ -695,13 +710,14 @@ export default function AdminOrders({ language, role }: Props) {
                       <textarea
                         rows={2}
                         value={shippingNote}
+                        disabled={!canManageOrders || busy}
                         maxLength={1000}
                         onChange={event => setShippingNote(event.target.value)}
                       />
                     </label>
                     <button
                       className="button button-outline"
-                      disabled={busy}
+                      disabled={!canManageOrders || busy}
                       onClick={() => void saveShipping()}
                     >
                       {busy

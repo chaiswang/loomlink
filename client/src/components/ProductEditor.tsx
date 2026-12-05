@@ -11,6 +11,7 @@ import {
 } from "../lib/adminApi";
 import { adminText, type AdminKey } from "../lib/adminText";
 import { appPath } from "../lib/appPath";
+import { localAdminText } from "@shared/localAdminText";
 
 export const productLanguages: { id: Language; label: string }[] = [
   { id: "lo", label: "ລາວ" },
@@ -63,12 +64,16 @@ type Props = {
   onSaved: (product: AdminProduct) => void;
   onDirty: (dirty: boolean) => void;
   onBusy: (busy: boolean) => void;
+  editable?: boolean;
+  canUpload?: boolean;
 };
 export default function ProductEditor({
   product,
   onSaved,
   onDirty,
   onBusy,
+  editable = true,
+  canUpload = true,
 }: Props) {
   const { language } = useLanguage();
   const t = (key: AdminKey) => adminText(language, key);
@@ -120,7 +125,7 @@ export default function ProductEditor({
     setErrorKey(null);
   }
   async function upload(file: File | undefined) {
-    if (!file) return;
+    if (!file || !canUpload) return;
     if (
       !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
       file.size > 5 * 1024 * 1024 ||
@@ -162,6 +167,7 @@ export default function ProductEditor({
   }
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (!editable) return;
     const textComplete = productLanguages.every(
       ({ id }) => form.names[id].trim() && form.descriptions[id].trim()
     );
@@ -222,10 +228,12 @@ export default function ProductEditor({
     });
   }
   return (
-    <form className="admin-editor admin-panel" onSubmit={save} noValidate>
+    <form className="admin-editor admin-panel" onSubmit={save} noValidate aria-readonly={!editable}>
       <div className="admin-panel-heading">
         <div>
-          <p className="eyebrow">MARKETMATE / {t("edit")}</p>
+          <p className="eyebrow">
+            MARKETMATE / {editable ? t("edit") : localAdminText(language, "viewProduct")}
+          </p>
           <h2>{product ? product.names[language] : t("newTitle")}</h2>
         </div>
         <span className={`admin-status ${form.published ? "visible" : ""}`}>
@@ -257,11 +265,13 @@ export default function ProductEditor({
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 aria-label={t("selectPhoto")}
+                disabled={!canUpload}
                 onChange={e => void upload(e.target.files?.[0])}
               />
               <button
                 className="button button-outline"
                 type="button"
+                disabled={!canUpload || busy}
                 onClick={() => fileInput.current?.click()}
               >
                 <Upload size={16} />
@@ -287,6 +297,7 @@ export default function ProductEditor({
               <button
                 type="button"
                 key={id}
+                disabled={busy}
                 onClick={() => setTextLanguage(id)}
                 aria-pressed={textLanguage === id}
                 className={textLanguage === id ? "active" : ""}
@@ -310,6 +321,7 @@ export default function ProductEditor({
               required
               maxLength={160}
               value={form.names[textLanguage]}
+              disabled={!editable}
               onChange={e =>
                 update("names", {
                   ...form.names,
@@ -326,6 +338,7 @@ export default function ProductEditor({
               required
               maxLength={4000}
               value={form.descriptions[textLanguage]}
+              disabled={!editable}
               onChange={e =>
                 update("descriptions", {
                   ...form.descriptions,
@@ -337,6 +350,7 @@ export default function ProductEditor({
           <button
             type="button"
             className="admin-text-action"
+            disabled={!editable || busy}
             onClick={copyToEmpty}
           >
             <Copy size={14} />
@@ -349,6 +363,7 @@ export default function ProductEditor({
               {t("category")}
               <select
                 value={form.category}
+                disabled={!editable}
                 onChange={e =>
                   update("category", e.target.value as ProductInput["category"])
                 }
@@ -366,6 +381,7 @@ export default function ProductEditor({
                 className="admin-color"
                 type="color"
                 value={form.color}
+                disabled={!editable}
                 onChange={e => update("color", e.target.value)}
               />
             </label>
@@ -384,6 +400,7 @@ export default function ProductEditor({
                   step={1}
                   required
                   value={form.prices[i] || ""}
+                  disabled={!editable}
                   onChange={e => {
                     const prices = [...form.prices] as ProductInput["prices"];
                     prices[i] = Number(e.target.value);
@@ -399,6 +416,7 @@ export default function ProductEditor({
             <input
               type="checkbox"
               checked={form.bestSeller}
+              disabled={!editable}
               onChange={e => update("bestSeller", e.target.checked)}
             />
             {t("bestSeller")}
@@ -407,6 +425,7 @@ export default function ProductEditor({
             <input
               type="checkbox"
               checked={form.newArrival}
+              disabled={!editable}
               onChange={e => update("newArrival", e.target.checked)}
             />
             {t("newArrival")}
@@ -415,6 +434,7 @@ export default function ProductEditor({
             <input
               type="checkbox"
               checked={form.published}
+              disabled={!editable}
               onChange={e => update("published", e.target.checked)}
             />
             <span>
@@ -429,17 +449,19 @@ export default function ProductEditor({
           {t(errorKey)}
         </div>
       )}
-      <div className="admin-save-bar">
-        <small>{t("notice")}</small>
-        <button className="button button-orange" disabled={busy} type="submit">
-          {busy ? (
-            <LoaderCircle size={17} className="admin-spinner" />
-          ) : (
-            <Save size={17} />
-          )}
-          {t(uploading ? "uploading" : saving ? "saving" : "save")}
-        </button>
-      </div>
+      {editable && (
+        <div className="admin-save-bar">
+          <small>{t("notice")}</small>
+          <button className="button button-orange" disabled={busy} type="submit">
+            {busy ? (
+              <LoaderCircle size={17} className="admin-spinner" />
+            ) : (
+              <Save size={17} />
+            )}
+            {t(uploading ? "uploading" : saving ? "saving" : "save")}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

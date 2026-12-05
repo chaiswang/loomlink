@@ -39,6 +39,11 @@ import {
 } from "../shared/orders";
 import { getDb, retryRead } from "./db";
 import { OrderApiError, parseCreateOrder } from "./orderValidation";
+import {
+  assertLocalPermissionInTransaction,
+  LocalAdminError,
+} from "./localAdminRepository";
+import { isLocalAdminMode } from "./_core/localAdminAuth";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -183,6 +188,13 @@ async function requireActor(
   openId: string,
   roles: AccountRole[]
 ) {
+  try {
+    await assertLocalPermissionInTransaction(tx, openId, "orders.manage");
+  } catch (error) {
+    if (error instanceof LocalAdminError)
+      throw new OrderApiError(error.status, error.code);
+    throw error;
+  }
   const [actor] = await tx
     .select({ id: users.id, openId: users.openId, role: users.role })
     .from(users)
@@ -770,6 +782,7 @@ export function createOrderRepository(
     role: AccountRole,
     actorOpenId: string
   ) {
+    if (isLocalAdminMode()) throw new OrderApiError(403, "PERMISSION_DENIED");
     const db = await database();
     try {
       await db.transaction(async tx => {

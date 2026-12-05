@@ -4,7 +4,13 @@ import {
   isFirebasePasswordClientMode,
   signOutFirebasePassword,
 } from "@/lib/firebasePassword";
+import {
+  isLocalAdminClientMode,
+  LocalAdminApiError,
+  logoutLocalAdmin,
+} from "@/lib/localAdmin";
 import { TRPCClientError } from "@trpc/client";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo } from "react";
 
 type UseAuthOptions = {
@@ -19,6 +25,7 @@ export function useAuth(options?: UseAuthOptions) {
   // desync it from an in-flight login's `state`.
   const { redirectOnUnauthenticated = false, redirectPath } = options ?? {};
   const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
 
   const meQuery = trpc.auth.me.useQuery(undefined, {
     retry: false,
@@ -32,9 +39,18 @@ export function useAuth(options?: UseAuthOptions) {
   });
 
   const logout = useCallback(async () => {
+    const localAdminMode = isLocalAdminClientMode();
     try {
-      await logoutMutation.mutateAsync();
+      if (localAdminMode) await logoutLocalAdmin();
+      else await logoutMutation.mutateAsync();
     } catch (error: unknown) {
+      if (
+        localAdminMode &&
+        error instanceof LocalAdminApiError &&
+        error.status === 401
+      ) {
+        return;
+      }
       if (
         error instanceof TRPCClientError &&
         error.data?.code === "UNAUTHORIZED"
@@ -52,19 +68,37 @@ export function useAuth(options?: UseAuthOptions) {
       try {
         sessionStorage.removeItem("manus-cookie");
       } catch {}
+      if (localAdminMode) {
+        try {
+          localStorage.removeItem("manus-runtime-user-info");
+        } catch {}
+        const privateQuery = {
+          predicate: (query: { queryKey: readonly unknown[] }) =>
+            typeof query.queryKey[0] === "string" &&
+            /^(admin-|local-admin-users)/.test(query.queryKey[0]),
+        };
+        await queryClient.cancelQueries(privateQuery);
+        queryClient.removeQueries(privateQuery);
+      }
       utils.auth.me.setData(undefined, null);
       await utils.auth.me.invalidate();
     }
-  }, [logoutMutation, utils]);
+  }, [logoutMutation, utils, queryClient]);
 
   const state = useMemo(() => {
-    try {
-      localStorage.setItem(
-        "manus-runtime-user-info",
-        JSON.stringify(meQuery.data)
-      );
-    } catch {
-      /* Login must still work when browser storage is disabled. */
+    if (isLocalAdminClientMode()) {
+      try {
+        localStorage.removeItem("manus-runtime-user-info");
+      } catch {}
+    } else {
+      try {
+        localStorage.setItem(
+          "manus-runtime-user-info",
+          JSON.stringify(meQuery.data)
+        );
+      } catch {
+        /* Login must still work when browser storage is disabled. */
+      }
     }
     return {
       user: meQuery.data ?? null,
@@ -87,6 +121,7 @@ export function useAuth(options?: UseAuthOptions) {
     if (typeof window === "undefined") return;
     if (redirectPath && window.location.pathname === redirectPath) return;
     if (window.__MANUS_CONFIG__?.authProvider === "firebase-password") return;
+    if (isLocalAdminClientMode()) return;
 
     // Navigate at this moment only. startLogin() mints the nonce + cookie itself.
     if (redirectPath) {

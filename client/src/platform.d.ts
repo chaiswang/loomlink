@@ -6,7 +6,7 @@ declare global {
       oauthPortalUrl: string;
       apiUrl: string;
       apiBrowserKey: string;
-      authProvider?: "manus" | "firebase-password";
+      authProvider?: "manus" | "firebase-password" | "username-password";
       firebase?: {
         apiKey: string;
         authDomain: string;

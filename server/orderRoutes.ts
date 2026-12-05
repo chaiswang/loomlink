@@ -9,6 +9,12 @@ import type { AccountRole } from "../shared/orders";
 import type { AuthenticatedUser } from "./_core/sdk";
 import { sdk } from "./_core/sdk";
 import { isDatabaseConfigured } from "./db";
+import type { AdminPermission } from "../shared/adminPermissions";
+import { LocalAdminError } from "./localAdminRepository";
+import {
+  adminPermissionAllowed,
+  localAdminMutationOriginAllowed,
+} from "./adminAuthorization";
 import {
   advanceFulfillment,
   assertPaymentReportable,
@@ -67,13 +73,23 @@ function asyncRoute(handler: (req: Request, res: Response) => Promise<void>) {
   };
 }
 
-function requireRoles(roles: AccountRole[]) {
+function requireRoles(roles: AccountRole[], permission?: AdminPermission) {
   return (req: Request, res: Response, next: NextFunction) => {
     res.set("Cache-Control", "no-store");
     void sdk
       .authenticateRequest(req)
       .then(user => {
-        if (!roles.includes(user.role)) {
+        const localMode =
+          !!user.localAdmin ||
+          process.env.MARKETMATE_AUTH_PROVIDER === "username-password";
+        if (
+          localMode &&
+          (!permission || !adminPermissionAllowed(user, permission))
+        ) {
+          sendError(res, 403, "PERMISSION_DENIED");
+          return;
+        }
+        if (!localMode && !roles.includes(user.role)) {
           sendError(
             res,
             roles.length === 1 && roles[0] === "admin" ? 403 : 403,
@@ -87,6 +103,10 @@ function requireRoles(roles: AccountRole[]) {
         next();
       })
       .catch(error => {
+        if (error instanceof LocalAdminError) {
+          sendError(res, error.status, error.code);
+          return;
+        }
         if (error instanceof HttpError && error.statusCode === 403) {
           if (
             error.message === "Invalid session cookie" ||
@@ -129,6 +149,13 @@ function requireMutationHeader(
   return (req: Request, res: Response, next: NextFunction) => {
     if (req.get(header) !== "1") {
       sendError(res, 403, "CSRF_HEADER_REQUIRED");
+      return;
+    }
+    if (
+      header === "X-LoomLink-Admin" &&
+      !localAdminMutationOriginAllowed(req)
+    ) {
+      sendError(res, 403, "CSRF_REQUIRED");
       return;
     }
     next();
@@ -238,7 +265,7 @@ export function registerOrderRoutes(app: Express) {
 
   app.get(
     "/api/admin/orders",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.view"),
     asyncRoute(async (req, res) => {
       const filters = parseAdminOrderQuery(
         req.query as Record<string, unknown>
@@ -250,7 +277,7 @@ export function registerOrderRoutes(app: Express) {
 
   app.get(
     "/api/admin/orders/:id",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.view"),
     asyncRoute(async (req, res) => {
       const order = await getAdminOrder(parseOrderId(req.params.id));
       res.set("Cache-Control", "no-store").json({ order });
@@ -259,7 +286,7 @@ export function registerOrderRoutes(app: Express) {
 
   app.get(
     "/api/admin/orders/:id/payment-slip",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.view"),
     asyncRoute(async (req, res) => {
       const { orderId, slip } = await getPaymentSlipMetadata(
         parseOrderId(req.params.id)
@@ -286,7 +313,7 @@ export function registerOrderRoutes(app: Express) {
 
   app.post(
     "/api/admin/orders/:id/payment",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.manage"),
     requireMutationHeader("X-LoomLink-Admin"),
     parseJsonBody(),
     asyncRoute(async (req, res) => {
@@ -303,7 +330,7 @@ export function registerOrderRoutes(app: Express) {
 
   app.post(
     "/api/admin/orders/:id/fulfillment",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.manage"),
     requireMutationHeader("X-LoomLink-Admin"),
     parseJsonBody(),
     asyncRoute(async (req, res) => {
@@ -320,7 +347,7 @@ export function registerOrderRoutes(app: Express) {
 
   app.patch(
     "/api/admin/orders/:id/shipping",
-    requireRoles(["staff", "admin"]),
+    requireRoles(["staff", "admin"], "orders.manage"),
     requireMutationHeader("X-LoomLink-Admin"),
     parseJsonBody(),
     asyncRoute(async (req, res) => {

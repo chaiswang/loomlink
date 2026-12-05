@@ -1,5 +1,5 @@
 import { encodeOAuthState } from "@shared/const";
-import { APP_OAUTH_STATE_COOKIE, appPath } from "./lib/appPath";
+import { APP_BASE_PATH, APP_OAUTH_STATE_COOKIE, appPath } from "./lib/appPath";
 
 export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 
@@ -14,6 +14,17 @@ export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 // with "invalid oauth state". It returns void by design, so there is no URL to
 // stash across renders.
 export const startLogin = () => {
+  const authProvider = (
+    window.__MANUS_CONFIG__ as { authProvider?: string } | undefined
+  )?.authProvider;
+  if (
+    authProvider === "username-password" &&
+    APP_BASE_PATH === "/marketmate-stage2/"
+  ) {
+    const adminPath = appPath("/admin");
+    if (window.location.pathname !== adminPath) window.location.href = adminPath;
+    return;
+  }
   const oauthPortalUrl = window.__MANUS_CONFIG__?.oauthPortalUrl;
   const appId = window.__MANUS_CONFIG__?.projectId;
   if (!oauthPortalUrl || !appId)

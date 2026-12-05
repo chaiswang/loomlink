@@ -20,7 +20,7 @@ export interface FirebasePasswordWebConfig {
 }
 
 export interface FirebasePasswordRuntimeConfig {
-  authProvider?: "manus" | "firebase-password";
+  authProvider?: "manus" | "firebase-password" | "username-password";
   firebase?: FirebasePasswordWebConfig | null;
 }
 

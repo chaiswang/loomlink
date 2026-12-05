@@ -26,6 +26,15 @@ FIREBASE_WEB_APP_ID=
 # environment UI; never save them in Git, a public directory, or chat.
 FIREBASE_CLIENT_EMAIL=
 FIREBASE_PRIVATE_KEY=
+# Username/password is the newly selected Stage 2 admin flow (opt-in only).
+# Set these ONLY in the staging app UI, never in production/ or a public file.
+# MARKETMATE_AUTH_PROVIDER=username-password
+# MARKETMATE_BASE_PATH=/marketmate-stage2
+# MARKETMATE_PUBLIC_ORIGIN=https://marketmate.la
+# Generate TWO independent random values of at least 32 characters on the host.
+# APP_ADMIN_SESSION_SECRET=
+# APP_ADMIN_SETUP_TOKEN=
+# Setup token is NOT the Super Admin password; enter the latter only in setup UI.
 # PORT: leave unset for Passenger; the application defaults to 3000 internally.
 # VITE_WHATSAPP_NUMBER is a BUILD-TIME public business number, not a runtime secret.
 # Supply it when building the package after the owner provides the real number.

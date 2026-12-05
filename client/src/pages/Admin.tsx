@@ -12,6 +12,7 @@ import {
   ImagePlus,
   Info,
   LoaderCircle,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../_core/hooks/useAuth";
@@ -25,11 +26,21 @@ import { adminText, type AdminKey } from "../lib/adminText";
 import ProductEditor, { adminErrorKey } from "../components/ProductEditor";
 import AdminOrders from "../components/AdminOrders";
 import AdminStaff from "../components/AdminStaff";
+import LocalAdminLogin from "../components/LocalAdminLogin";
+import LocalAdminUsers from "../components/LocalAdminUsers";
 import { orderAdminText } from "../lib/orderAdminText";
 import type { AccountRole } from "@shared/orders";
+import {
+  hasAdminPermission,
+  type AdminPermission,
+  type LocalAdminIdentity,
+  type PermissionUser,
+} from "@shared/adminPermissions";
 import { money } from "@shared/shop";
 import { appPath } from "../lib/appPath";
 import { isFirebasePasswordClientMode } from "../lib/firebasePassword";
+import { isLocalAdminClientMode } from "../lib/localAdmin";
+import { localAdminText } from "@shared/localAdminText";
 import "./admin.css";
 
 export default function Admin() {
@@ -37,6 +48,28 @@ export default function Admin() {
   const t = (key: AdminKey) => adminText(language, key);
   const auth = useAuth();
   const firebasePasswordMode = isFirebasePasswordClientMode();
+  const localAdminMode = isLocalAdminClientMode();
+  const localAdmin = auth.user
+    ? (auth.user as unknown as { localAdmin?: LocalAdminIdentity }).localAdmin
+    : undefined;
+  const localPermissionUser: PermissionUser | null = localAdmin
+    ? { role: "user", localAdmin }
+    : null;
+  const can = (permission: AdminPermission) =>
+    localAdminMode
+      ? Boolean(
+          localAdmin && hasAdminPermission(localPermissionUser, permission)
+        )
+      : hasAdminPermission(auth.user as PermissionUser | null, permission);
+  const canOrders = can("orders.view");
+  const canProducts = can("products.view");
+  const canCreateProduct = can("products.create");
+  const canEditProduct = can("products.edit");
+  const canDeleteProduct = can("products.delete");
+  const canUsers = can("users.view");
+  const hasAdminAccess = localAdminMode
+    ? Boolean(localAdmin && (canOrders || canProducts || canUsers))
+    : auth.user?.role === "admin" || auth.user?.role === "staff";
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<AdminProduct | null>(null);
   const [editorKey, setEditorKey] = useState(0);
@@ -46,10 +79,13 @@ export default function Admin() {
   const [remove, setRemove] = useState<AdminProduct | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<AdminKey | null>(null);
-  const [tab, setTab] = useState<"orders" | "products" | "staff">("orders");
+  const [tab, setTab] = useState<"orders" | "products" | "staff" | "users">(
+    "orders"
+  );
+  const [passwordChangeOpen, setPasswordChangeOpen] = useState(false);
   const list = useQuery({
     queryKey: ["admin-products", auth.user?.id],
-    enabled: auth.user?.role === "admin" && tab === "products",
+    enabled: canProducts && tab === "products",
     queryFn: () =>
       adminApi<{ products: AdminProduct[] }>("/api/admin/products"),
     retry: false,
@@ -72,8 +108,38 @@ export default function Admin() {
       else robots.removeAttribute("content");
     };
   }, []);
+  useEffect(() => {
+    if (auth.loading || !auth.user) return;
+    if (
+      (tab === "orders" && canOrders) ||
+      (tab === "products" && canProducts) ||
+      (tab === "users" && localAdminMode && canUsers) ||
+      (tab === "staff" && !localAdminMode && auth.user.role === "admin")
+    )
+      return;
+    const next = canOrders
+      ? "orders"
+      : canProducts
+        ? "products"
+        : localAdminMode
+          ? canUsers
+            ? "users"
+            : null
+          : auth.user.role === "admin"
+            ? "staff"
+            : null;
+    if (next) setTab(next);
+  }, [
+    auth.loading,
+    auth.user,
+    canOrders,
+    canProducts,
+    canUsers,
+    localAdminMode,
+    tab,
+  ]);
   const canDiscard = () => !dirty || window.confirm(t("discard"));
-  function selectTab(next: "orders" | "products" | "staff") {
+  function selectTab(next: "orders" | "products" | "staff" | "users") {
     if (busy || deleting || !canDiscard()) return;
     setDirty(false);
     setRemove(null);
@@ -148,6 +214,18 @@ export default function Admin() {
               <ArrowLeft size={16} />
               {t("back")}
             </a>
+            {localAdmin && !localAdmin.mustChangePassword && (
+              <button
+                className="admin-text-action"
+                type="button"
+                disabled={busy || deleting}
+                onClick={() => {
+                  if (canDiscard()) setPasswordChangeOpen(true);
+                }}
+              >
+                {localAdminText(language, "changePassword")}
+              </button>
+            )}
             {auth.user && (
               <button
                 className="admin-icon-button"
@@ -171,15 +249,32 @@ export default function Admin() {
             MARKETMATE ADMIN
           </p>
           <h1>{t("title")}</h1>
-          <p>{t("subtitle")}</p>
+          <p>
+            {localAdminMode
+              ? localAdminText(language, "localAdminSubtitle")
+              : t("subtitle")}
+          </p>
         </div>
         {auth.loading ? (
           <div className="admin-access admin-panel" role="status">
             <LoaderCircle className="admin-spinner" />
             {t("loading")}
           </div>
+        ) : localAdminMode && localAdmin?.mustChangePassword ? (
+          <LocalAdminLogin
+            language={language}
+            mode="password-change"
+            passwordChangeRequired
+            onSignedIn={() => auth.refresh()}
+            onPasswordChanged={() => auth.refresh()}
+          />
         ) : !auth.user ? (
-          firebasePasswordMode ? (
+          localAdminMode ? (
+            <LocalAdminLogin
+              language={language}
+              onSignedIn={() => auth.refresh()}
+            />
+          ) : firebasePasswordMode ? (
             <FirebasePasswordLogin
               language={language}
               onSignedIn={() => auth.refresh()}
@@ -205,12 +300,22 @@ export default function Admin() {
               )}
             </section>
           )
-        ) : auth.user.role !== "admin" && auth.user.role !== "staff" ? (
+        ) : !hasAdminAccess ? (
           <section className="admin-access admin-panel">
             <ShieldCheck size={36} />
-            <h2>{t("forbiddenTitle")}</h2>
-            <p>{t("forbidden")}</p>
-            <strong>{auth.user.email || auth.user.name}</strong>
+            <h2>
+              {localAdminMode
+                ? localAdminText(language, "localForbiddenTitle")
+                : t("forbiddenTitle")}
+            </h2>
+            <p>
+              {localAdminMode
+                ? localAdminText(language, "localForbidden")
+                : t("forbidden")}
+            </p>
+            <strong>
+              {auth.user.email || auth.user.name || localAdmin?.username}
+            </strong>
             <button
               className="button button-outline"
               onClick={() => void auth.refresh()}
@@ -225,23 +330,37 @@ export default function Admin() {
               <span>{t("notice")}</span>
             </div>
             <nav className="admin-tabs" aria-label={t("title")}>
-              <button
-                className={tab === "orders" ? "active" : ""}
-                aria-current={tab === "orders" ? "page" : undefined}
-                onClick={() => selectTab("orders")}
-              >
-                {orderAdminText(language, "ordersTab")}
-              </button>
-              {auth.user.role === "admin" && (
+              {canOrders && (
+                <button
+                  className={tab === "orders" ? "active" : ""}
+                  aria-current={tab === "orders" ? "page" : undefined}
+                  onClick={() => selectTab("orders")}
+                >
+                  {orderAdminText(language, "ordersTab")}
+                </button>
+              )}
+              {canProducts && (
+                <button
+                  className={tab === "products" ? "active" : ""}
+                  aria-current={tab === "products" ? "page" : undefined}
+                  disabled={busy || deleting}
+                  onClick={() => selectTab("products")}
+                >
+                  {orderAdminText(language, "productsTab")}
+                </button>
+              )}
+              {localAdminMode && canUsers && (
+                <button
+                  className={tab === "users" ? "active" : ""}
+                  aria-current={tab === "users" ? "page" : undefined}
+                  disabled={busy || deleting}
+                  onClick={() => selectTab("users")}
+                >
+                  {localAdminText(language, "localUsersTab")}
+                </button>
+              )}
+              {!localAdminMode && auth.user.role === "admin" && (
                 <>
-                  <button
-                    className={tab === "products" ? "active" : ""}
-                    aria-current={tab === "products" ? "page" : undefined}
-                    disabled={busy || deleting}
-                    onClick={() => selectTab("products")}
-                  >
-                    {orderAdminText(language, "productsTab")}
-                  </button>
                   <button
                     className={tab === "staff" ? "active" : ""}
                     aria-current={tab === "staff" ? "page" : undefined}
@@ -253,19 +372,31 @@ export default function Admin() {
                 </>
               )}
             </nav>
-            {tab === "orders" ? (
+            {tab === "orders" && canOrders ? (
               <AdminOrders
+                key={`orders-${auth.user.id}`}
+                queryScope={auth.user.id}
                 language={language}
                 role={auth.user.role as AccountRole}
+                canManage={localAdminMode ? can("orders.manage") : undefined}
               />
-            ) : tab === "staff" && auth.user.role === "admin" ? (
+            ) : tab === "users" && localAdminMode && canUsers && localAdmin ? (
+              <LocalAdminUsers
+                key={localAdmin.username}
+                language={language}
+                viewer={localAdmin}
+                onAccountUpdated={() => auth.refresh()}
+              />
+            ) : tab === "staff" &&
+              !localAdminMode &&
+              auth.user.role === "admin" ? (
               <AdminStaff
                 language={language}
                 onRoleUpdated={async () => {
                   await auth.refresh();
                 }}
               />
-            ) : auth.user.role === "admin" ? (
+            ) : tab === "products" && canProducts ? (
               <div className="admin-workspace">
                 <aside className="admin-panel admin-product-list">
                   <div className="admin-list-heading">
@@ -285,14 +416,16 @@ export default function Admin() {
                       />
                     </button>
                   </div>
-                  <button
-                    className="button button-orange full"
-                    onClick={() => choose(null)}
-                    disabled={busy || deleting}
-                  >
-                    <Plus size={17} />
-                    {t("newProduct")}
-                  </button>
+                  {canCreateProduct && (
+                    <button
+                      className="button button-orange full"
+                      onClick={() => choose(null)}
+                      disabled={busy || deleting}
+                    >
+                      <Plus size={17} />
+                      {t("newProduct")}
+                    </button>
+                  )}
                   <label className="admin-search">
                     <Search size={17} />
                     <input
@@ -313,12 +446,16 @@ export default function Admin() {
                       <button
                         className="admin-text-action"
                         onClick={() =>
-                          sessionError && !firebasePasswordMode
+                          sessionError &&
+                          !firebasePasswordMode &&
+                          !localAdminMode
                             ? startLogin()
                             : void auth.refresh()
                         }
                       >
-                        {t(sessionError ? "login" : "retry")}
+                        {localAdminMode
+                          ? localAdminText(language, "tryAgain")
+                          : t(sessionError ? "login" : "retry")}
                       </button>
                     </div>
                   ) : (
@@ -338,7 +475,7 @@ export default function Admin() {
                               className="admin-product-select"
                               disabled={busy || deleting}
                               onClick={() => choose(product)}
-                              aria-label={`${t("edit")}: ${product.names[language]}`}
+                              aria-label={`${localAdminMode && !canEditProduct ? localAdminText(language, "viewProduct") : t("edit")}: ${product.names[language]}`}
                             >
                               {product.image ? (
                                 <img src={appPath(product.image)} alt="" />
@@ -359,20 +496,26 @@ export default function Admin() {
                                   <small>{t("sample")}</small>
                                 )}
                               </span>
-                              <Pencil size={14} />
+                              {localAdminMode && !canEditProduct ? (
+                                <Eye size={14} />
+                              ) : (
+                                <Pencil size={14} />
+                              )}
                             </button>
-                            <button
-                              className="admin-delete-button"
-                              aria-label={`${t("delete")}: ${product.names[language]}`}
-                              disabled={busy || deleting}
-                              onClick={() => {
-                                if (!canDiscard()) return;
-                                setRemove(product);
-                                setDeleteError(null);
-                              }}
-                            >
-                              <Trash2 size={16} />
-                            </button>
+                            {canDeleteProduct && (
+                              <button
+                                className="admin-delete-button"
+                                aria-label={`${t("delete")}: ${product.names[language]}`}
+                                disabled={busy || deleting}
+                                onClick={() => {
+                                  if (!canDiscard()) return;
+                                  setRemove(product);
+                                  setDeleteError(null);
+                                }}
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            )}
                           </article>
                         ))}
                       </div>
@@ -384,18 +527,39 @@ export default function Admin() {
                     </>
                   )}
                 </aside>
-                <ProductEditor
-                  key={editorKey}
-                  product={selected}
-                  onSaved={saved}
-                  onDirty={setDirty}
-                  onBusy={setBusy}
-                />
+                {selected || canCreateProduct ? (
+                  <ProductEditor
+                    key={editorKey}
+                    product={selected}
+                    editable={selected ? canEditProduct : canCreateProduct}
+                    canUpload={selected ? canEditProduct : canCreateProduct}
+                    onSaved={saved}
+                    onDirty={setDirty}
+                    onBusy={setBusy}
+                  />
+                ) : (
+                  <section className="admin-panel local-product-empty">
+                    {localAdminText(language, "selectProduct")}
+                  </section>
+                )}
               </div>
             ) : null}
           </>
         )}
       </main>
+      <Modal
+        open={passwordChangeOpen}
+        onClose={() => setPasswordChangeOpen(false)}
+        title={localAdminText(language, "changePassword")}
+      >
+        <LocalAdminLogin
+          language={language}
+          mode="password-change"
+          onSignedIn={() => auth.refresh()}
+          onPasswordChanged={() => auth.refresh()}
+          onCancel={() => setPasswordChangeOpen(false)}
+        />
+      </Modal>
       <Modal
         open={!!remove}
         onClose={() => {

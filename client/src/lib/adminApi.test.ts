@@ -45,6 +45,21 @@ describe("Admin API client", () => {
     expect(options.credentials).toBe("include");
     expect(options.headers.has("Authorization")).toBe(false);
   });
+  it("does not forward a Manus bearer token in local username/password mode", async () => {
+    vi.stubGlobal("window", {
+      __MANUS_CONFIG__: { authProvider: "username-password" },
+    });
+    const storage = vi.fn(() => `${COOKIE_NAME}=not-local-token`);
+    vi.stubGlobal("sessionStorage", { getItem: storage });
+    const request = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ products: [] })));
+    vi.stubGlobal("fetch", request);
+    await adminApi("/api/admin/products");
+    expect(storage).not.toHaveBeenCalled();
+    expect(request.mock.calls[0][1].headers.has("Authorization")).toBe(false);
+    expect(request.mock.calls[0][1].cache).toBe("no-store");
+  });
   it("handles 204 deletion responses without parsing an empty body", async () => {
     vi.stubGlobal(
       "fetch",
