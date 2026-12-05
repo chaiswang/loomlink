@@ -1,0 +1,20 @@
+---
+deployment:
+  tasks:
+    # Example only: keep this file at the Git repository root as .cpanel.yml.
+    # Pull deployment updates production-stage in-place because the app root is inside this checkout.
+    # The URL base path /marketmate-stage2 is not a filesystem path.
+    # Never change this path to /production, public_html, or the website document root.
+    - 'export STAGE_APP_ROOT=/home/ztcpszw1/repositories/loomlink/production-stage'
+    - 'test "$STAGE_APP_ROOT" = "/home/ztcpszw1/repositories/loomlink/production-stage"'
+    - 'test ! -L "$STAGE_APP_ROOT"'
+    - 'test "$(cd -P "$STAGE_APP_ROOT" && pwd -P)" = "$STAGE_APP_ROOT"'
+    - 'for f in app.js package.json package-lock.json check-env.cjs STAGING-BASE-PATH.txt dist/index.js dist/package.json dist/public/index.html dist/public/manifest.json dist/public/manifest.webmanifest dist/public/service-worker.js dist/public/offline.html dist/public/brand/marketmate-app-icon-192.png dist/public/brand/marketmate-app-icon-512.png; do test -f "$STAGE_APP_ROOT/$f" && test -s "$STAGE_APP_ROOT/$f" && test ! -L "$STAGE_APP_ROOT/$f" || exit 1; done'
+    - 'grep -Fq "This package is built only for /marketmate-stage2/." "$STAGE_APP_ROOT/STAGING-BASE-PATH.txt"'
+    - 'grep -Fq ''MARKETMATE_BASE_PATH = "/marketmate-stage2";'' "$STAGE_APP_ROOT/app.js"'
+    - 'test -d "$STAGE_APP_ROOT/node_modules"'
+    - 'test ! -L "$STAGE_APP_ROOT/tmp"'
+    - '/bin/mkdir -p "$STAGE_APP_ROOT/tmp"'
+    - 'test ! -L "$STAGE_APP_ROOT/tmp/restart.txt"'
+    - 'test ! -e "$STAGE_APP_ROOT/tmp/restart.txt" || test -f "$STAGE_APP_ROOT/tmp/restart.txt"'
+    - '/usr/bin/touch "$STAGE_APP_ROOT/tmp/restart.txt"'
