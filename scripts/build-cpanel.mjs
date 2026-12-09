@@ -16,6 +16,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const staging = process.argv.includes("--staging");
 const appBasePath = staging ? "/marketmate-stage2/" : "/";
 const output = path.join(root, staging ? "production-stage" : "production");
+const existingStageLock = staging
+  ? await readFile(path.join(output, "package-lock.json"), "utf8").catch(
+      error => {
+        if (error.code === "ENOENT") return null;
+        throw error;
+      }
+    )
+  : null;
 const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
 const run = (command, args, cwd = root) =>
   execFileSync(command, args, { cwd, stdio: "inherit" });
@@ -55,6 +63,19 @@ if (staging) {
   // Trim only horizontal whitespace on otherwise-empty lines; this is CSS-neutral.
   const assetsDir = path.join(publicDir, "assets");
   for (const name of await readdir(assetsDir)) {
+    if (name.endsWith(".css")) {
+      const cssPath = path.join(assetsDir, name);
+      const css = await readFile(cssPath, "utf8");
+      // Stage 2 uses device fonts; do not request external font families on slow links.
+      await writeFile(
+        cssPath,
+        css.replace(
+          /@import\s*(?:url\([^;]*fonts\.googleapis\.com[^;]*\)|["'][^"']*fonts\.googleapis\.com[^"']*["'])[^;]*;/g,
+          ""
+        )
+      );
+      continue;
+    }
     if (!name.endsWith(".js")) continue;
     const assetPath = path.join(assetsDir, name);
     const asset = await readFile(assetPath, "utf8");
@@ -91,6 +112,12 @@ if (staging) {
   html = prefixAttribute(html, "href", "/brand/");
   html = prefixAttribute(html, "src", "/brand/");
   html = prefixAttribute(html, "src", "/api/platform/config.js");
+  html = html
+    .replace(
+      /<link\b[^>]*href=["']https:\/\/fonts\.(?:googleapis|gstatic)\.com[^>]*>/g,
+      ""
+    )
+    .replace(/^[\t ]+$/gm, "");
   await writeFile(indexPath, html);
 
   const offlinePath = path.join(publicDir, "offline.html");
@@ -160,19 +187,26 @@ const runtimeDependencyNames = [
 ];
 if (staging) runtimeDependencyNames.push("firebase-admin");
 const runtimeDependencies = Object.fromEntries(
-  runtimeDependencyNames.map(name => {
-    const listed = JSON.parse(
-      execFileSync("pnpm", ["list", name, "--depth", "-1", "--json"], {
-        cwd: root,
-        encoding: "utf8",
-      })
-    )[0];
-    const descriptor =
-      listed?.dependencies?.[name] ?? listed?.devDependencies?.[name];
-    if (!descriptor?.version)
-      throw new Error(`Unable to determine locked runtime version for ${name}`);
-    return [name, descriptor.version];
-  })
+  await Promise.all(
+    runtimeDependencyNames.map(async name => {
+      // Use the installed direct dependency, not a CLI listing that may omit it.
+      const descriptor = JSON.parse(
+        await readFile(
+          path.join(root, "node_modules", name, "package.json"),
+          "utf8"
+        )
+      );
+      if (
+        descriptor.name !== name ||
+        typeof descriptor.version !== "string" ||
+        !/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/.test(descriptor.version)
+      )
+        throw new Error(
+          `Unable to determine installed runtime version for ${name}`
+        );
+      return [name, descriptor.version];
+    })
+  )
 );
 const runtimePackage = {
   name: staging
@@ -200,6 +234,20 @@ await writeFile(
   path.join(output, "package.json"),
   JSON.stringify(runtimePackage, null, 2) + "\n"
 );
+if (existingStageLock) {
+  const lockedDependencies =
+    JSON.parse(existingStageLock).packages?.[""]?.dependencies;
+  const sameDependencies =
+    lockedDependencies &&
+    Object.keys(lockedDependencies).length ===
+      Object.keys(runtimeDependencies).length &&
+    Object.entries(runtimeDependencies).every(
+      ([name, version]) => lockedDependencies[name] === version
+    );
+  // Retain the reviewed transitive versions when this is an app-only Stage 2 rebuild.
+  if (sameDependencies)
+    await writeFile(path.join(output, "package-lock.json"), existingStageLock);
+}
 run(
   "npm",
   ["install", "--package-lock-only", "--omit=dev", "--no-audit", "--no-fund"],

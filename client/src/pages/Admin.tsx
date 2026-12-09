@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -17,7 +17,6 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "../_core/hooks/useAuth";
 import { startLogin } from "../const";
-import FirebasePasswordLogin from "../components/FirebasePasswordLogin";
 import { Brand, LanguageSwitcher, Modal } from "../components/ShopUI";
 import ThemeToggle from "../components/ThemeToggle";
 import { useLanguage } from "../contexts/LanguageContext";
@@ -38,10 +37,15 @@ import {
 } from "@shared/adminPermissions";
 import { money } from "@shared/shop";
 import { appPath } from "../lib/appPath";
-import { isFirebasePasswordClientMode } from "../lib/firebasePassword";
+import { isFirebasePasswordClientMode } from "../lib/authMode";
 import { isLocalAdminClientMode } from "../lib/localAdmin";
 import { localAdminText } from "@shared/localAdminText";
+import { liteAdminText } from "../lib/liteAdminText";
 import "./admin.css";
+
+const FirebasePasswordLogin = lazy(
+  () => import("../components/FirebasePasswordLogin")
+);
 
 export default function Admin() {
   const { language } = useLanguage();
@@ -83,6 +87,7 @@ export default function Admin() {
     "orders"
   );
   const [passwordChangeOpen, setPasswordChangeOpen] = useState(false);
+  const [showImages, setShowImages] = useState(!localAdminMode);
   const list = useQuery({
     queryKey: ["admin-products", auth.user?.id],
     enabled: canProducts && tab === "products",
@@ -197,10 +202,16 @@ export default function Admin() {
   const sessionError =
     list.error instanceof AdminApiError && list.error.status === 401;
   return (
-    <div className="admin-app">
+    <div className={`admin-app${localAdminMode ? " admin-app--lite" : ""}`}>
       <header className="admin-header">
         <div className="wrap">
-          <Brand />
+          {localAdminMode ? (
+            <a className="admin-lite-brand" href={appPath("/")}>
+              MARKETMATE ADMIN
+            </a>
+          ) : (
+            <Brand />
+          )}
           <div>
             <LanguageSwitcher />
             <ThemeToggle />
@@ -214,6 +225,12 @@ export default function Admin() {
               <ArrowLeft size={16} />
               {t("back")}
             </a>
+            {localAdmin && (
+              <span className="admin-identity">
+                {localAdmin.username}
+                {localAdmin.isSuperAdmin && <small>Super Admin</small>}
+              </span>
+            )}
             {localAdmin && !localAdmin.mustChangePassword && (
               <button
                 className="admin-text-action"
@@ -325,10 +342,12 @@ export default function Admin() {
           </section>
         ) : (
           <>
-            <div className="admin-notice">
-              <Info size={17} />
-              <span>{t("notice")}</span>
-            </div>
+            {!localAdminMode && (
+              <div className="admin-notice">
+                <Info size={17} />
+                <span>{t("notice")}</span>
+              </div>
+            )}
             <nav className="admin-tabs" aria-label={t("title")}>
               {canOrders && (
                 <button
@@ -416,6 +435,22 @@ export default function Admin() {
                       />
                     </button>
                   </div>
+                  {localAdminMode && (
+                    <div className="admin-data-saver">
+                      <small>{liteAdminText(language, "dataHint")}</small>
+                      <button
+                        className="admin-text-action"
+                        type="button"
+                        aria-pressed={showImages}
+                        onClick={() => setShowImages(value => !value)}
+                      >
+                        {liteAdminText(
+                          language,
+                          showImages ? "hideImages" : "showImages"
+                        )}
+                      </button>
+                    </div>
+                  )}
                   {canCreateProduct && (
                     <button
                       className="button button-orange full"
@@ -477,13 +512,18 @@ export default function Admin() {
                               onClick={() => choose(product)}
                               aria-label={`${localAdminMode && !canEditProduct ? localAdminText(language, "viewProduct") : t("edit")}: ${product.names[language]}`}
                             >
-                              {product.image ? (
-                                <img src={appPath(product.image)} alt="" />
-                              ) : (
+                              {product.image && showImages ? (
+                                <img
+                                  src={appPath(product.image)}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                />
+                              ) : showImages ? (
                                 <span className="admin-list-photo">
                                   <ImagePlus size={21} />
                                 </span>
-                              )}
+                              ) : null}
                               <span>
                                 <strong>{product.names[language]}</strong>
                                 <small>{money(product.prices[0], "LAK")}</small>
@@ -533,6 +573,8 @@ export default function Admin() {
                     product={selected}
                     editable={selected ? canEditProduct : canCreateProduct}
                     canUpload={selected ? canEditProduct : canCreateProduct}
+                    compactUploads={localAdminMode}
+                    showStoredImage={showImages}
                     onSaved={saved}
                     onDirty={setDirty}
                     onBusy={setBusy}

@@ -286,3 +286,15 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 โค้ด frontend/backend, one-time setup, granular API guards และ staging-only additive migration บรรจุแล้ว. TypeScript ผ่าน; full mock/unit/loopback-HTTP suite ผ่าน 42 ไฟล์ / 295 tests หลัง regression สุดท้าย และ `pnpm build:cpanel:stage` ผ่าน. Read-only security review พบ non-Super deactivate target ที่มีสิทธิ์สูงกว่า จึงเพิ่ม target-scope guard ฝั่ง backend/UI และ regression. Root migration journal, `.cpanel.yml`, Dark Mode/PWA assets เดิม และทุกไฟล์ใน `production/` ไม่เปลี่ยน (ตรวจ checksum ก่อน/หลัง build). ไม่มีการเรียก migration/seed/สร้างบัญชี/เขียนข้อมูล/Restart/Deploy บน cPanel.
 
 สิ่งที่ยังค้างสำหรับการเปิดใช้จริง: ตรวจ DB health ใหม่หลัง restart (ผลล่าสุดเดิมคือ 503 ก่อน restart), ยืนยัน staging isolation และสิทธิ์ DDL สำหรับ migration, ตั้ง local auth provider/public origin และ secret อิสระใน Stage 2, สำรองและอนุมัติ migration/restart/deploy แยก แล้วเจ้าของทำ setup และทดสอบ login/logout/permissions/storage จริง. ชื่อ DB ของ local runtime ถูกล็อกตรงตัวเป็น `ztcpszw1_marketmate_stage`; username ของ Super Admin เป็นบัญชีแอปคนละส่วนกับ MySQL.
+
+## หลังบ้าน Stage 2 แบบเบา — 9 ธันวาคม 2026
+
+- [x] ปรับหน้า Username/Password Login, one-time setup และหลังบ้านให้เรียบ กระชับ ใช้งานมือถือได้ ตามภาพที่ผู้ใช้ยืนยัน; คง Super Admin `ztcpszw1_mangostorelao`, ผู้ใช้/สิทธิ์, เมนูคำสั่งซื้อ/สินค้า และไม่ใช้อีเมลใน Local Admin Mode.
+- [x] ลดข้อมูลที่โหลดเมื่อเข้า Admin: ไม่โหลด storefront component โดยไม่จำเป็น, ไม่โหลดรูปสินค้ารายการทั้งหมดเป็นค่าเริ่มต้นใน Stage 2 และเปิดดูรูปได้เมื่อผู้ใช้ต้องการ; ลด/บีบอัดรูปก่อนอัปโหลดโดยไม่ลดการตรวจไฟล์/สิทธิ์ฝั่งเซิร์ฟเวอร์.
+- [x] คงการอัปโหลด/แก้สินค้า ราคา retail และ 3+/5+/10+ ต่อชิ้น สถานะแสดงสินค้า และการตรวจชำระเงิน/จัดส่ง ผ่าน API เดิมที่เชื่อม public catalog และฐานข้อมูลเดียวกัน; คงข้อความบันทึก/ข้อผิดพลาด และไม่รายงานสำเร็จก่อน API ยืนยัน.
+- [ ] สร้างแพ็กเกจ `production-stage/` และส่งโค้ดขึ้น GitHub เดิมหลัง checks; ไม่แก้ `.cpanel.yml`, `production/`, DNS, env จริง หรือฐานจริง และไม่ Deploy/Restart.
+- [ ] ตรวจ host Stage 2 และ login/upload/product/catalog/order-status จริงหลังการเปิดใช้งานที่ได้รับอนุญาตแยก; การเตรียมโค้ดและ unit tests ไม่ใช่หลักฐาน live readiness.
+
+หลักฐาน: TypeScript และ 44 test files / 319 tests ผ่าน (unit/mocked/loopback เท่านั้น); `pnpm build:cpanel:stage` ผ่าน. ตรวจ checksum ทุกไฟล์ Production และ diff `.cpanel.yml` แล้วไม่เปลี่ยน; Stage 2 dependency manifest และ npm lockfile คงเวอร์ชันเดิม. ตรวจ artifacts ว่าครบ base-path ถูกต้องและไม่มี Google font requests หรือไฟล์ `.env`/`.git`/node_modules. ตรวจ backend อิสระยืนยัน Admin และ public catalog ใช้ products repository เดียวกัน; ไม่ได้ทดสอบเขียนข้อมูลจริง.
+
+ผล GET ของ host จริงวันที่ 9 ธันวาคม 2026: `/marketmate-stage2/api/health` HTTP 503 (`database: unavailable`), `/marketmate-stage2/api/auth/local/status` HTTP 404; public config HTTP 200 แต่ไม่มี authProvider. Local Admin ยังไม่ active ที่ runtime ที่ตรวจ และฐานข้อมูลยังเป็น blocker. ยังไม่ได้ Deploy/Restart, migration, สร้างบัญชี หรืออัปโหลดทดลองจริง.

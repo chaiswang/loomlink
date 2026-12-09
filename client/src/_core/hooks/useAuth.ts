@@ -1,9 +1,6 @@
 import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
-import {
-  isFirebasePasswordClientMode,
-  signOutFirebasePassword,
-} from "@/lib/firebasePassword";
+import { isFirebasePasswordClientMode } from "@/lib/authMode";
 import {
   isLocalAdminClientMode,
   LocalAdminApiError,
@@ -60,7 +57,9 @@ export function useAuth(options?: UseAuthOptions) {
       throw error;
     } finally {
       if (isFirebasePasswordClientMode()) {
-        await signOutFirebasePassword().catch(() => undefined);
+        await import("@/lib/firebasePassword")
+          .then(module => module.signOutFirebasePassword())
+          .catch(() => undefined);
       }
       // Clear the Preview auto-login token mirrored into sessionStorage, so
       // header-based sessions (Safari ITP / WebView) are logged out too. The

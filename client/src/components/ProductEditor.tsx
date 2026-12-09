@@ -12,6 +12,11 @@ import {
 import { adminText, type AdminKey } from "../lib/adminText";
 import { appPath } from "../lib/appPath";
 import { localAdminText } from "@shared/localAdminText";
+import { liteAdminText } from "../lib/liteAdminText";
+import {
+  prepareProductImageUpload,
+  ProductImageUploadError,
+} from "../lib/productImageUpload";
 
 export const productLanguages: { id: Language; label: string }[] = [
   { id: "lo", label: "ລາວ" },
@@ -66,6 +71,8 @@ type Props = {
   onBusy: (busy: boolean) => void;
   editable?: boolean;
   canUpload?: boolean;
+  compactUploads?: boolean;
+  showStoredImage?: boolean;
 };
 export default function ProductEditor({
   product,
@@ -74,6 +81,8 @@ export default function ProductEditor({
   onBusy,
   editable = true,
   canUpload = true,
+  compactUploads = false,
+  showStoredImage = true,
 }: Props) {
   const { language } = useLanguage();
   const t = (key: AdminKey) => adminText(language, key);
@@ -87,6 +96,8 @@ export default function ProductEditor({
   const [saving, setSaving] = useState(false);
   const [errorKey, setErrorKey] = useState<AdminKey | null>(null);
   const [uploaded, setUploaded] = useState(false);
+  const [uploadedBytes, setUploadedBytes] = useState<number | null>(null);
+  const [revealImage, setRevealImage] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = uploading || saving;
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
@@ -98,6 +109,9 @@ export default function ProductEditor({
     onBusy(busy);
     return () => onBusy(false);
   }, [busy, onBusy]);
+  useEffect(() => {
+    if (!showStoredImage) setRevealImage(false);
+  }, [showStoredImage]);
   useEffect(() => {
     if (!previewFile) {
       setLocalPreview("");
@@ -138,26 +152,34 @@ export default function ProductEditor({
     setPreviewFile(file);
     setErrorKey(null);
     setUploaded(false);
+    setUploadedBytes(null);
     try {
+      const payload = compactUploads
+        ? await prepareProductImageUpload(file)
+        : file;
       const result = await adminApi<{ key: string; url: string }>(
         "/api/admin/product-images",
         {
           method: "POST",
           headers: {
-            "Content-Type": file.type,
-            "X-File-Name": encodeURIComponent(file.name),
+            "Content-Type": payload.type,
+            "X-File-Name": encodeURIComponent(payload.name),
           },
-          body: file,
+          body: payload,
         }
       );
       setImage(result.url);
       update("imageKey", result.key);
       setUploaded(true);
+      setUploadedBytes(payload.size);
+      setRevealImage(true);
     } catch (error) {
       setErrorKey(
-        error instanceof AdminApiError && ![400, 422].includes(error.status)
-          ? adminErrorKey(error)
-          : "imageError"
+        error instanceof ProductImageUploadError
+          ? error.code
+          : error instanceof AdminApiError && ![400, 422].includes(error.status)
+            ? adminErrorKey(error)
+            : "imageError"
       );
     } finally {
       setUploading(false);
@@ -228,11 +250,17 @@ export default function ProductEditor({
     });
   }
   return (
-    <form className="admin-editor admin-panel" onSubmit={save} noValidate aria-readonly={!editable}>
+    <form
+      className="admin-editor admin-panel"
+      onSubmit={save}
+      noValidate
+      aria-readonly={!editable}
+    >
       <div className="admin-panel-heading">
         <div>
           <p className="eyebrow">
-            MARKETMATE / {editable ? t("edit") : localAdminText(language, "viewProduct")}
+            MARKETMATE /{" "}
+            {editable ? t("edit") : localAdminText(language, "viewProduct")}
           </p>
           <h2>{product ? product.names[language] : t("newTitle")}</h2>
         </div>
@@ -248,12 +276,26 @@ export default function ProductEditor({
           </h3>
           <div className="admin-photo-row">
             <div className="admin-photo-preview">
-              {localPreview || image ? (
-                <img src={localPreview || appPath(image)} alt={t("photo")} />
+              {localPreview || (image && (showStoredImage || revealImage)) ? (
+                <img
+                  src={localPreview || appPath(image)}
+                  alt={t("photo")}
+                  decoding="async"
+                />
               ) : (
                 <div>
                   <ImagePlus size={32} />
-                  <span>{t("noPhoto")}</span>
+                  {image ? (
+                    <button
+                      className="admin-text-action"
+                      type="button"
+                      onClick={() => setRevealImage(true)}
+                    >
+                      {liteAdminText(language, "showImages")}
+                    </button>
+                  ) : (
+                    <span>{t("noPhoto")}</span>
+                  )}
                 </div>
               )}
             </div>
@@ -280,6 +322,12 @@ export default function ProductEditor({
               <p className="admin-upload-state" role="status">
                 {uploading ? t("uploading") : uploaded ? t("uploadReady") : ""}
               </p>
+              {compactUploads && uploadedBytes !== null && (
+                <small className="admin-help">
+                  {liteAdminText(language, "uploadSize")}:{" "}
+                  {Math.ceil(uploadedBytes / 1024)} KB
+                </small>
+              )}
             </div>
           </div>
         </section>
@@ -452,7 +500,11 @@ export default function ProductEditor({
       {editable && (
         <div className="admin-save-bar">
           <small>{t("notice")}</small>
-          <button className="button button-orange" disabled={busy} type="submit">
+          <button
+            className="button button-orange"
+            disabled={busy}
+            type="submit"
+          >
             {busy ? (
               <LoaderCircle size={17} className="admin-spinner" />
             ) : (

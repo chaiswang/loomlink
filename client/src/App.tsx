@@ -5,9 +5,9 @@ import { lazy, Suspense, useEffect } from "react";
 import { Route, Router as WouterRouter, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import Home from "./pages/Home";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { APP_BASE_PATH } from "./lib/appPath";
+const Home = lazy(() => import("./pages/Home"));
 const Admin = lazy(() => import("./pages/Admin"));
 
 // NOTE: About pages

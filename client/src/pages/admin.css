@@ -1228,7 +1228,6 @@
   }
 }
 
-
 /* Stage 2 local username/password admin surfaces */
 .local-admin-access {
   max-width: 560px;
@@ -1474,4 +1473,184 @@ html.dark .local-user-identity small,
 html.dark .local-admin-fixed-username span,
 html.dark .local-users-form .admin-field > small {
   color: #aab8b7;
+}
+
+/* Lightweight Stage 2 workspace: no decorative images or oversized panels. */
+.admin-app--lite {
+  background: #f6f7f8;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+.admin-lite-brand {
+  font-weight: 750;
+  font-size: 17px;
+  color: var(--navy);
+  white-space: nowrap;
+}
+.admin-identity {
+  display: flex;
+  flex-direction: column;
+  max-width: 220px;
+  color: var(--ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.admin-identity small {
+  color: #727382;
+  font-size: 11px;
+}
+.admin-app--lite .admin-header > div {
+  min-height: 64px;
+}
+.admin-app--lite .admin-header > div > div {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.admin-app--lite .admin-title {
+  padding: 18px 0 14px;
+}
+.admin-app--lite .admin-title .eyebrow {
+  display: none;
+}
+.admin-app--lite .admin-title h1 {
+  font-size: 23px;
+  margin: 0 0 4px;
+}
+.admin-app--lite .admin-title > p:last-child {
+  font-size: 13px;
+}
+.admin-app--lite .admin-panel {
+  border-radius: 5px;
+  box-shadow: none;
+}
+.admin-app--lite .admin-workspace {
+  gap: 14px;
+  grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.4fr);
+}
+.admin-app--lite .admin-product-list,
+.admin-app--lite .admin-panel-heading,
+.admin-app--lite .admin-form-section {
+  padding: 16px;
+}
+.admin-app--lite .admin-panel-heading h2 {
+  font-size: 18px;
+  margin-top: 0;
+}
+.admin-app--lite .admin-list-item {
+  padding: 10px;
+  border-radius: 4px;
+}
+.admin-app--lite .admin-product-select strong {
+  font-size: 13px;
+}
+.admin-app--lite .admin-product-select small,
+.admin-app--lite .admin-status,
+.admin-app--lite .admin-help,
+.admin-app--lite .local-admin-help {
+  font-size: 12px;
+}
+.admin-app--lite .admin-field {
+  font-size: 13px;
+  gap: 5px;
+}
+.admin-app--lite .admin-field input:not([type="color"]),
+.admin-app--lite .admin-field textarea,
+.admin-app--lite .admin-field select {
+  font-family: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 8px 10px;
+}
+.admin-app--lite .admin-field textarea {
+  min-height: 90px;
+}
+.admin-app--lite .admin-text-action,
+.admin-app--lite .admin-tabs button {
+  min-height: 44px;
+  font-size: 13px;
+}
+.admin-app--lite .admin-access {
+  max-width: 480px;
+  gap: 14px;
+  margin: 12px auto 30px;
+  padding: 24px;
+}
+.admin-app--lite .admin-access h2 {
+  font-size: 22px;
+}
+.admin-app--lite .admin-save-bar {
+  padding: 14px 16px;
+}
+.admin-app--lite .admin-save-bar > small {
+  font-size: 12px;
+}
+.admin-app--lite .admin-photo-preview {
+  width: 96px;
+  height: 116px;
+  border-radius: 4px;
+}
+.admin-app--lite .oa-workspace {
+  gap: 14px;
+}
+.admin-app--lite .oa-summary-item {
+  min-height: 70px;
+  padding: 12px;
+  border-radius: 5px;
+}
+.admin-app--lite .oa-state,
+.admin-app--lite .oa-order-row-top small,
+.admin-app--lite .oa-order-row-bottom span,
+.admin-app--lite .oa-info-grid dt,
+.admin-app--lite .oa-inline-note,
+.admin-app--lite .local-user-identity small {
+  font-size: 12px;
+}
+.admin-data-saver {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+.admin-data-saver small {
+  display: block;
+  color: #727382;
+  font-size: 12px;
+  line-height: 1.7;
+}
+html.dark .admin-app--lite {
+  background: #0c191e;
+}
+html.dark .admin-lite-brand,
+html.dark .admin-identity {
+  color: var(--foreground);
+}
+html.dark .admin-data-saver small,
+html.dark .admin-identity small {
+  color: #aab8b7;
+}
+@media (max-width: 760px) {
+  .admin-app--lite .admin-header > div {
+    gap: 10px;
+    padding-block: 10px;
+  }
+  .admin-app--lite .admin-header > div > div {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .admin-app--lite .admin-workspace {
+    display: flex;
+  }
+  .admin-app--lite .admin-price-grid {
+    gap: 0 10px;
+  }
+  .admin-app--lite .admin-field input:not([type="color"]),
+  .admin-app--lite .admin-field textarea,
+  .admin-app--lite .admin-field select {
+    font-size: 16px;
+  }
+  .admin-app--lite .admin-access {
+    padding: 20px 16px;
+  }
 }

@@ -10,7 +10,8 @@ import {
   type User,
   type UserCredential,
 } from "firebase/auth";
-import { appPath, APP_BASE_PATH } from "./appPath";
+import { appPath } from "./appPath";
+export { isFirebasePasswordClientMode } from "./authMode";
 
 export interface FirebasePasswordWebConfig {
   apiKey: string;
@@ -28,28 +29,12 @@ type RuntimeWindow = Window & {
   __MANUS_CONFIG__?: FirebasePasswordRuntimeConfig;
 };
 
-const STAGING_BASE_PATH = "/marketmate-stage2/";
 const FIREBASE_APP_NAME = "marketmate-firebase-password-staging";
 let authInstance: Auth | undefined;
 
 function runtimeConfig(): FirebasePasswordRuntimeConfig | undefined {
   if (typeof window === "undefined") return undefined;
   return (window as RuntimeWindow).__MANUS_CONFIG__;
-}
-
-/**
- * Firebase password login is deliberately restricted to the explicitly
- * configured staging deployment. The default arguments make it usable by the
- * app while allowing the path/config contract to be unit tested directly.
- */
-export function isFirebasePasswordClientMode(
-  config: FirebasePasswordRuntimeConfig | undefined = runtimeConfig(),
-  basePath: string = APP_BASE_PATH
-): boolean {
-  return (
-    basePath === STAGING_BASE_PATH &&
-    config?.authProvider === "firebase-password"
-  );
 }
 
 export function getFirebasePasswordWebConfig(
