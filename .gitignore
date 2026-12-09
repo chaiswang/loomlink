@@ -14,7 +14,7 @@ build/
 !production-stage/dist/
 !production-stage/dist/**
 # Node.js dependencies are installed in the Stage 2 cPanel checkout, not committed.
-production-stage/node_modules/
+/production-stage/node_modules
 
 # Environment variables
 .env
