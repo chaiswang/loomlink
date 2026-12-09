@@ -292,9 +292,11 @@ No browser or real customer/Staff session, actual slip upload/view, database wri
 - [x] ปรับหน้า Username/Password Login, one-time setup และหลังบ้านให้เรียบ กระชับ ใช้งานมือถือได้ ตามภาพที่ผู้ใช้ยืนยัน; คง Super Admin `ztcpszw1_mangostorelao`, ผู้ใช้/สิทธิ์, เมนูคำสั่งซื้อ/สินค้า และไม่ใช้อีเมลใน Local Admin Mode.
 - [x] ลดข้อมูลที่โหลดเมื่อเข้า Admin: ไม่โหลด storefront component โดยไม่จำเป็น, ไม่โหลดรูปสินค้ารายการทั้งหมดเป็นค่าเริ่มต้นใน Stage 2 และเปิดดูรูปได้เมื่อผู้ใช้ต้องการ; ลด/บีบอัดรูปก่อนอัปโหลดโดยไม่ลดการตรวจไฟล์/สิทธิ์ฝั่งเซิร์ฟเวอร์.
 - [x] คงการอัปโหลด/แก้สินค้า ราคา retail และ 3+/5+/10+ ต่อชิ้น สถานะแสดงสินค้า และการตรวจชำระเงิน/จัดส่ง ผ่าน API เดิมที่เชื่อม public catalog และฐานข้อมูลเดียวกัน; คงข้อความบันทึก/ข้อผิดพลาด และไม่รายงานสำเร็จก่อน API ยืนยัน.
-- [ ] สร้างแพ็กเกจ `production-stage/` และส่งโค้ดขึ้น GitHub เดิมหลัง checks; ไม่แก้ `.cpanel.yml`, `production/`, DNS, env จริง หรือฐานจริง และไม่ Deploy/Restart.
+- [x] สร้างแพ็กเกจ `production-stage/` และส่งโค้ดขึ้น GitHub เดิมหลัง checks; ไม่แก้ `.cpanel.yml`, `production/`, DNS, env จริง หรือฐานจริง และไม่ Deploy/Restart.
 - [ ] ตรวจ host Stage 2 และ login/upload/product/catalog/order-status จริงหลังการเปิดใช้งานที่ได้รับอนุญาตแยก; การเตรียมโค้ดและ unit tests ไม่ใช่หลักฐาน live readiness.
 
 หลักฐาน: TypeScript และ 44 test files / 319 tests ผ่าน (unit/mocked/loopback เท่านั้น); `pnpm build:cpanel:stage` ผ่าน. ตรวจ checksum ทุกไฟล์ Production และ diff `.cpanel.yml` แล้วไม่เปลี่ยน; Stage 2 dependency manifest และ npm lockfile คงเวอร์ชันเดิม. ตรวจ artifacts ว่าครบ base-path ถูกต้องและไม่มี Google font requests หรือไฟล์ `.env`/`.git`/node_modules. ตรวจ backend อิสระยืนยัน Admin และ public catalog ใช้ products repository เดียวกัน; ไม่ได้ทดสอบเขียนข้อมูลจริง.
 
 ผล GET ของ host จริงวันที่ 9 ธันวาคม 2026: `/marketmate-stage2/api/health` HTTP 503 (`database: unavailable`), `/marketmate-stage2/api/auth/local/status` HTTP 404; public config HTTP 200 แต่ไม่มี authProvider. Local Admin ยังไม่ active ที่ runtime ที่ตรวจ และฐานข้อมูลยังเป็น blocker. ยังไม่ได้ Deploy/Restart, migration, สร้างบัญชี หรืออัปโหลดทดลองจริง.
+
+ส่งชุด implementation และแพ็กเกจ Stage 2 ไป GitHub `chaiswang/loomlink`, branch `main`, commit `a1fffea9b0194ed76e4f3010eb1ee09f77059638` สำเร็จ และ `git ls-remote` ยืนยัน SHA ตรงกัน. ไม่ได้เปิดใช้งานบน cPanel; host readiness ข้างต้นยังไม่ผ่าน.
